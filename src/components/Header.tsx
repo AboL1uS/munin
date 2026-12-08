@@ -1,6 +1,7 @@
 import React from 'react';
 import { RotateCcw, ChevronDown, ChevronUp, Plus, Sparkles, ArrowLeft } from 'lucide-react';
 import { TrackerStats } from '../types';
+import { percentColor } from '../utils/schedule';
 
 interface HeaderProps {
   activeTrackTitle: string;
@@ -128,8 +129,8 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Ultra-clean Minimalist Progress Bar */}
         <div className="w-full h-1.5 bg-[var(--bg-subtle)] rounded-full overflow-hidden">
           <div
-            className="h-full bg-[var(--accent)] transition-all duration-500 ease-out"
-            style={{ width: `${stats.percentage}%` }}
+            className="h-full transition-all duration-500 ease-out"
+            style={{ width: `${stats.percentage}%`, background: percentColor(stats.percentage) }}
           />
         </div>
 

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { AlertCircle, Sparkles } from 'lucide-react';
 import {
   LearningTrack,
@@ -18,7 +18,27 @@ import {
 } from './types';
 import { INITIAL_TRACKS, INITIAL_PROFILE } from './data/initialData';
 import { THEME_STORAGE_KEY } from './utils/theme';
-import { loadActivityLog, logActivityIncrement, saveActivityLog } from './utils/activity';
+import { formatDateKey, loadActivityLog, logActivityIncrement, saveActivityLog, stripSampleActivity } from './utils/activity';
+import {
+  blocksFor,
+  emptySchedule,
+  hasSavedData,
+  loadSchedule,
+  exampleSchedule,
+  wakeBlock,
+  parseKey,
+  SCHEDULE_STORAGE_KEY,
+  ScheduleState,
+  showNotification,
+  startOf,
+} from './utils/schedule';
+import { ALARM_STORAGE_KEY, dateAt, hasAlarm, loadAlarm, nextAlarm } from './utils/alarm';
+import { AlarmRinging } from './components/AlarmRinging';
+import { createStarterTracks, mergeStarterTracks } from './data/starterTracks';
+import { WelcomeModal, WelcomeChoice } from './components/WelcomeModal';
+import { checkBackup, LAST_BACKUP_KEY, saveBackup, UpdateInfo } from './utils/backup';
+import { isAndroidApp, MuninAlarm, syncNativeAlarms } from './utils/nativeAlarm';
+import { ScheduleView } from './components/ScheduleView';
 import { Navbar } from './components/Navbar';
 import { TracksView } from './components/TracksView';
 import { ProfileView } from './components/ProfileView';
@@ -30,14 +50,35 @@ import { AddTrackModal } from './components/AddTrackModal';
 import { ResetConfirmModal } from './components/ResetConfirmModal';
 import { CommandPalette } from './components/CommandPalette';
 import { PomodoroWidget } from './components/PomodoroWidget';
-import { ThemeSelectorModal } from './components/ThemeSelectorModal';
+import { askConfirm, DialogHost, showMessage } from './components/Dialog';
 
 const TRACKS_STORAGE_KEY = 'study_tracker_tracks_v2';
+const STARTER_FLAG_KEY = 'munin_starter_tracks_v2';
 const PROFILE_STORAGE_KEY = 'study_tracker_profile_v2';
 const ACTIVE_TRACK_STORAGE_KEY = 'study_tracker_active_track_id';
 const LEGACY_STORAGE_KEY = 'java_study_tracker_data_v1';
+const WELCOME_KEY = 'munin_welcome';
+
+/** Знакомство показываем новому человеку, пока он его не пройдёт */
+const needsWelcome = () => {
+  try {
+    const flag = localStorage.getItem(WELCOME_KEY);
+    if (flag === 'pending') return true;
+    if (flag === null && !hasSavedData()) {
+      localStorage.setItem(WELCOME_KEY, 'pending');
+      return true;
+    }
+  } catch {
+    // ignore
+  }
+  return false;
+};
 
 export default function App() {
+  const [showWelcome, setShowWelcome] = useState(needsWelcome);
+  const [update, setUpdate] = useState<UpdateInfo | null>(null);
+  useEffect(() => window.munin?.onUpdate?.(setUpdate), []);
+
   // 1. Theme State
   const [currentTheme, setCurrentTheme] = useState<ThemeId>(() => {
     try {
@@ -71,7 +112,7 @@ export default function App() {
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
-          return parsed;
+          return localStorage.getItem(STARTER_FLAG_KEY) ? parsed : mergeStarterTracks(parsed);
         }
       }
     } catch (e) {
@@ -106,7 +147,168 @@ export default function App() {
   });
 
   // 6. Current view
-  const [currentView, setCurrentView] = useState<AppView>('tracks');
+  const [currentView, setCurrentView] = useState<AppView>('schedule');
+
+  // 6a. Schedule
+  const [schedule, setSchedule] = useState<ScheduleState>(() => loadSchedule());
+  const [now, setNow] = useState(() => new Date());
+  const lastCheckRef = useRef(new Date());
+  const [alarm, setAlarm] = useState(() => loadAlarm());
+  const [ringing, setRinging] = useState<{ dateKey: string; id: string; title: string } | null>(null);
+  const [snoozed, setSnoozed] = useState<{ until: number; alarm: NonNullable<typeof ringing> } | null>(null);
+  const [focusTarget, setFocusTarget] = useState<{ dateKey: string; id: string; title: string } | null>(null);
+
+  useEffect(() => {
+    localStorage.setItem(ALARM_STORAGE_KEY, JSON.stringify(alarm));
+  }, [alarm]);
+
+  // Компьютер не засыпает, только если будильник в ближайшие 12 часов
+  const upcoming = useMemo(() => nextAlarm(schedule, now), [schedule, now]);
+  const keepAwake =
+    alarm.enabled &&
+    alarm.keepAwake &&
+    (Boolean(ringing || snoozed) ||
+      Boolean(upcoming && upcoming.at.getTime() - now.getTime() < 12 * 3600000));
+  useEffect(() => {
+    window.munin?.setPower({ background: alarm.background, keepAwake });
+  }, [alarm.background, keepAwake]);
+
+  useEffect(() => {
+    if (snoozed && now.getTime() >= snoozed.until) {
+      setRinging(snoozed.alarm);
+      setSnoozed(null);
+    }
+  }, [now, snoozed]);
+
+  // Идемпотентно: повторный вызов не снимает галочку
+  const markScheduleDone = (dateKey: string, blockId: string) => {
+    if (!schedule.done[dateKey]?.includes(blockId)) handleToggleSchedule(dateKey, blockId);
+  };
+
+  // Android: звонит телефон. Отдаём ему список звонков при каждой правке графика или настроек
+  useEffect(() => {
+    if (!isAndroidApp) return;
+    syncNativeAlarms(schedule, alarm).catch((e) => console.error('Alarm sync failed:', e));
+  }, [schedule, alarm]);
+
+  // «Встал» на телефоне отмечает дело в графике, даже если Munin был закрыт
+  // Несколько событий подряд: каждое считаем от свежего состояния, а не от старого schedule
+  const scheduleRef = useRef(schedule);
+  scheduleRef.current = schedule;
+  const phoneDoneRef = useRef(new Set<string>());
+  const markDoneFromPhone = (dateKey: string, blockId: string) => {
+    const key = `${dateKey}|${blockId}`;
+    if (scheduleRef.current.done[dateKey]?.includes(blockId) || phoneDoneRef.current.has(key)) return;
+    phoneDoneRef.current.add(key);
+    setSchedule((prev) => {
+      const done = prev.done[dateKey] || [];
+      if (done.includes(blockId)) return prev;
+      return {
+        ...prev,
+        totals: {
+          ...prev.totals,
+          [dateKey]: prev.totals?.[dateKey] && dateKey < formatDateKey(new Date())
+            ? prev.totals[dateKey]
+            : blocksFor(prev, parseKey(dateKey)).length,
+        },
+        done: { ...prev.done, [dateKey]: [...done, blockId] },
+      };
+    });
+    if (dateKey === formatDateKey(new Date())) setActivity(logActivityIncrement(1));
+  };
+  const markDoneRef = useRef(markDoneFromPhone);
+  markDoneRef.current = markDoneFromPhone;
+  useEffect(() => {
+    if (!isAndroidApp) return;
+    const pull = () =>
+      void MuninAlarm.consumeEvents().then(({ events }) =>
+        events.forEach((e) => e.type === 'done' && e.blockId && markDoneRef.current(e.dateKey, e.blockId))
+      );
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        pull();
+        setNow(new Date());
+      }
+    };
+    pull();
+    void MuninAlarm.requestNotifications().catch(() => {});
+    const listener = MuninAlarm.addListener('alarmEvent', pull);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      void listener.then((l) => l.remove());
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SCHEDULE_STORAGE_KEY, JSON.stringify(schedule));
+    } catch (e) {
+      console.error('Error saving schedule:', e);
+    }
+  }, [schedule]);
+
+  // Notify about every block that started since the last check (max 10 min ago, e.g. after sleep)
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const current = new Date();
+      const since = Math.max(lastCheckRef.current.getTime(), current.getTime() - 10 * 60000);
+      lastCheckRef.current = current;
+      setNow(current);
+      const done = schedule.done[formatDateKey(current)] || [];
+      blocksFor(schedule, current).forEach((b) => {
+        const start = startOf(schedule, b);
+        const at = dateAt(current, start);
+        if (at.getTime() <= since || at > current || done.includes(b.id)) return;
+        if (alarm.enabled && hasAlarm(b) && !isAndroidApp) {
+          setRinging({ dateKey: formatDateKey(current), id: b.id, title: b.title });
+        }
+        if (schedule.notify) {
+          showNotification(b.title, `${start} · пора начинать`);
+        }
+      });
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [schedule, alarm.enabled]);
+
+  const handleToggleSchedule = (dateKey: string, blockId: string) => {
+    const done = schedule.done[dateKey] || [];
+    const wasDone = done.includes(blockId);
+    setSchedule((prev) => ({
+      ...prev,
+      totals: {
+        ...prev.totals,
+        [dateKey]: prev.totals?.[dateKey] && dateKey < formatDateKey(new Date())
+          ? prev.totals[dateKey]
+          : blocksFor(prev, parseKey(dateKey)).length,
+      },
+      done: {
+        ...prev.done,
+        [dateKey]: wasDone ? done.filter((id) => id !== blockId) : [...done, blockId],
+      },
+    }));
+    if (dateKey === formatDateKey(new Date())) {
+      setActivity(logActivityIncrement(wasDone ? -1 : 1));
+    }
+  };
+
+  // Mark a roadmap step right from the schedule
+  const handleToggleTrackTask = (trackId: string, taskId: string) => {
+    setTracks((prev) =>
+      prev.map((track) =>
+        track.id !== trackId
+          ? track
+          : {
+              ...track,
+              updatedAt: Date.now(),
+              topics: track.topics.map((topic) => ({
+                ...topic,
+                tasks: topic.tasks.map((t) => (t.id === taskId ? { ...t, completed: !t.completed } : t)),
+              })),
+            }
+      )
+    );
+  };
 
   // 7. Filters & search
   const [searchQuery, setSearchQuery] = useState('');
@@ -119,7 +321,6 @@ export default function App() {
   const [isResetModalOpen, setIsResetModalOpen] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [isPomodoroOpen, setIsPomodoroOpen] = useState(false);
-  const [isThemeSelectorOpen, setIsThemeSelectorOpen] = useState(false);
 
   // Global Ctrl+K shortcut
   useEffect(() => {
@@ -137,6 +338,7 @@ export default function App() {
   useEffect(() => {
     try {
       localStorage.setItem(TRACKS_STORAGE_KEY, JSON.stringify(tracks));
+      localStorage.setItem(STARTER_FLAG_KEY, '1');
     } catch (e) {
       console.error('Error saving tracks:', e);
     }
@@ -507,6 +709,11 @@ export default function App() {
 
   // Pomodoro completed handler
   const handlePomodoroFocusCompleted = () => {
+    if (focusTarget) {
+      markScheduleDone(focusTarget.dateKey, focusTarget.id);
+      setFocusTarget(null);
+      return;
+    }
     const updated = logActivityIncrement(1);
     setActivity(updated);
   };
@@ -522,57 +729,105 @@ export default function App() {
     );
   };
 
-  const handleResetAllData = () => {
-    setTracks([]);
-    setProfile(INITIAL_PROFILE);
-    setActiveTrackId('');
-    localStorage.removeItem(TRACKS_STORAGE_KEY);
-    localStorage.removeItem(PROFILE_STORAGE_KEY);
-    localStorage.removeItem(LEGACY_STORAGE_KEY);
-    localStorage.removeItem(ACTIVE_TRACK_STORAGE_KEY);
-    setCurrentView('tracks');
+  // Полный сброс: сначала копия, потом чистый старт со знакомством
+  const handleResetAllData = async () => {
+    await saveBackup(buildBackup(), 'before-reset');
+    localStorage.clear();
+    localStorage.setItem(WELCOME_KEY, 'pending');
+    window.location.reload();
+  };
+
+  const handleWelcome = (c: WelcomeChoice) => {
+    setProfile({ ...INITIAL_PROFILE, name: c.name || INITIAL_PROFILE.name, joinedAt: Date.now() });
+    setTracks(c.starterTracks ? createStarterTracks() : []);
+    setSchedule(
+      c.template
+        ? exampleSchedule()
+        : { ...emptySchedule(), blocks: c.wake ? [wakeBlock(c.wake)] : [] }
+    );
+    localStorage.setItem(WELCOME_KEY, 'done');
+    setShowWelcome(false);
+    setCurrentView('schedule');
   };
 
   // Backup export / import
+  const buildBackup = () =>
+    JSON.stringify(
+      {
+        appName: 'Munin',
+        version: 4,
+        exportedAt: new Date().toISOString(),
+        theme: currentTheme,
+        activity,
+        profile,
+        tracks,
+        schedule,
+        alarm,
+      },
+      null,
+      2
+    );
+
+  // Раз в день копия в «Документы/Munin» (только в приложении)
+  const todayKey = formatDateKey(now);
+  useEffect(() => {
+    if (showWelcome || !window.munin?.saveBackup) return;
+    if (localStorage.getItem(LAST_BACKUP_KEY) === todayKey) return;
+    void saveBackup(buildBackup(), 'daily').then((path) => {
+      if (path) localStorage.setItem(LAST_BACKUP_KEY, todayKey);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [todayKey, showWelcome]);
+
   const handleExportData = () => {
-    const backup = {
-      appName: 'Munin',
-      version: 3,
-      exportedAt: new Date().toISOString(),
-      theme: currentTheme,
-      activity,
-      profile,
-      tracks,
-    };
-    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+    const blob = new Blob([buildBackup()], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `odin_study_tracker_backup_${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `munin-backup-${formatDateKey(new Date())}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
 
-  const handleImportData = (jsonString: string) => {
+  const handleImportData = async (jsonString: string) => {
+    let data;
     try {
-      const data = JSON.parse(jsonString);
-      if (data.tracks && Array.isArray(data.tracks)) {
-        setTracks(data.tracks);
-        if (data.profile) setProfile(data.profile);
-        if (data.theme && ['dark', 'light', 'rose', 'navy', 'beige'].includes(data.theme)) {
-          setCurrentTheme(data.theme);
-        }
-        if (data.activity) {
-          setActivity(data.activity);
-          saveActivityLog(data.activity);
-        }
-        alert('Данные успешно импортированы!');
-      } else {
-        alert('Некорректный формат файла резервной копии.');
-      }
+      data = JSON.parse(jsonString);
     } catch {
-      alert('Ошибка при чтении JSON-файла.');
+      void showMessage('Не получилось прочитать файл: это не JSON.');
+      return;
     }
+    const check = checkBackup(data);
+    if ('error' in check) {
+      void showMessage(`${check.error} Ничего не изменилось.`);
+      return;
+    }
+    // Старый файл без графика дополняет данные, новый заменяет их целиком
+    const isFull = check.blocks !== null;
+    const what = isFull
+      ? `Текущие данные заменятся: веток в файле ${check.tracks}, дел в графике ${check.blocks}.`
+      : `Добавятся ветки из файла: ${check.tracks}.`;
+    if (!(await askConfirm(`${what}\nПеред этим Munin сохранит копию текущих данных.`, 'Восстановить'))) return;
+    await saveBackup(buildBackup(), 'before-import');
+
+    setTracks((prev) =>
+      isFull
+        ? data.tracks
+        : [...data.tracks, ...prev.filter((t) => !data.tracks.some((d: LearningTrack) => d.id === t.id))]
+    );
+    if (data.profile) setProfile({ ...INITIAL_PROFILE, ...data.profile });
+    if (data.theme && ['dark', 'light', 'rose', 'navy', 'beige'].includes(data.theme)) {
+      setCurrentTheme(data.theme);
+    }
+    if (data.activity) {
+      const imported = stripSampleActivity(data.activity);
+      const merged = isFull ? imported : { ...activity, ...imported };
+      setActivity(merged);
+      saveActivityLog(merged);
+    }
+    if (isFull) setSchedule({ ...emptySchedule(), ...data.schedule });
+    if (data.alarm) setAlarm((prev) => ({ ...prev, ...data.alarm }));
+    void showMessage('Готово, данные восстановлены.');
   };
 
   return (
@@ -587,12 +842,29 @@ export default function App() {
         overallPercent={globalStats.percentage}
         onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
         onOpenPomodoro={() => setIsPomodoroOpen(true)}
-        onOpenThemeSelector={() => setIsThemeSelectorOpen(true)}
-        currentTheme={currentTheme}
       />
 
       {/* Main Container */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-8 py-8 flex flex-col">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-8 py-5 sm:py-8 flex flex-col">
+        {currentView === 'schedule' && (
+          <ScheduleView
+            schedule={schedule}
+            now={now}
+            onChange={setSchedule}
+            onToggle={handleToggleSchedule}
+            onStartTimer={(target) => {
+              setFocusTarget(target);
+              setIsPomodoroOpen(true);
+            }}
+            alarm={alarm}
+            onAlarmChange={setAlarm}
+            nextAlarmAt={upcoming?.at ?? null}
+            tracks={tracks}
+            onToggleTrackTask={handleToggleTrackTask}
+            onOpenTrack={handleSelectTrack}
+          />
+        )}
+
         {/* VIEW 1: All Learning Tracks (Dashboard / Branches Menu) */}
         {currentView === 'tracks' && (
           <TracksView
@@ -734,8 +1006,8 @@ export default function App() {
             profile={profile}
             tracks={tracks}
             activity={activity}
-            currentTheme={currentTheme}
-            onSelectTheme={setCurrentTheme}
+            schedule={schedule}
+            now={now}
             onUpdateProfile={handleUpdateProfile}
             onSelectTrack={handleSelectTrack}
             onExportData={handleExportData}
@@ -760,17 +1032,29 @@ export default function App() {
       {/* Pomodoro Focus Timer */}
       <PomodoroWidget
         isOpen={isPomodoroOpen}
+        target={focusTarget}
         onClose={() => setIsPomodoroOpen(false)}
         onFocusSessionCompleted={handlePomodoroFocusCompleted}
+        volume={alarm.volume}
+        onRequestOpen={() => setIsPomodoroOpen(true)}
       />
 
-      {/* Theme Selector Modal */}
-      <ThemeSelectorModal
-        isOpen={isThemeSelectorOpen}
-        onClose={() => setIsThemeSelectorOpen(false)}
-        currentTheme={currentTheme}
-        onSelectTheme={setCurrentTheme}
-      />
+      {ringing && (
+        <AlarmRinging
+          title={ringing.title}
+          time={now.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}
+          settings={alarm}
+          onStop={() => {
+            markScheduleDone(ringing.dateKey, ringing.id);
+            setRinging(null);
+          }}
+          onSnooze={() => {
+            setSnoozed({ until: Date.now() + 5 * 60000, alarm: ringing });
+            setRinging(null);
+          }}
+        />
+      )}
+
 
       {/* Modals */}
       <AddTrackModal
@@ -792,7 +1076,30 @@ export default function App() {
         isOpen={isResetModalOpen}
         onClose={() => setIsResetModalOpen(false)}
         onConfirm={currentView === 'profile' ? handleResetAllData : handleResetCurrentTrack}
+        message={
+          currentView === 'profile'
+            ? 'Удалится всё: график, ветки, профиль и будильник, и Munin начнёт с чистого листа. Перед этим он сохранит копию в «Документы/Munin».'
+            : undefined
+        }
       />
+
+      {showWelcome && <WelcomeModal onDone={handleWelcome} />}
+      <DialogHost />
+
+      {update && (
+        <div className="fixed bottom-4 left-4 z-50 flex items-center gap-3 px-4 py-3 rounded-2xl bg-[var(--bg-card)] border border-[var(--border-card)] shadow-2xl text-sm">
+          <span>Вышла новая версия Munin {update.version}</span>
+          <button
+            onClick={() => window.munin?.installUpdate?.()}
+            className="px-3 py-1 rounded-full bg-[var(--accent)] text-[var(--accent-text)] text-xs font-semibold"
+          >
+            {update.state === 'downloaded' ? 'Перезапустить и обновить' : 'Скачать'}
+          </button>
+          <button onClick={() => setUpdate(null)} className="text-xs text-[var(--text-muted)]">
+            Потом
+          </button>
+        </div>
+      )}
     </div>
   );
 }

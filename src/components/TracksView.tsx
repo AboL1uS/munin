@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { LearningTrack } from '../types';
 import { Plus, GitBranch, ArrowRight, Trash2, Edit2, CheckCircle2, BookOpen } from 'lucide-react';
+import { askConfirm } from './Dialog';
+import { percentColor } from '../utils/schedule';
 
 interface TracksViewProps {
   tracks: LearningTrack[];
@@ -237,8 +239,8 @@ export const TracksView: React.FC<TracksViewProps> = ({
                     </div>
                     <div className="w-full h-1.5 bg-[var(--bg-subtle)] rounded-full overflow-hidden">
                       <div
-                        className="h-full bg-[var(--accent)] transition-all duration-300"
-                        style={{ width: `${percent}%` }}
+                        className="h-full transition-all duration-500 ease-out"
+                        style={{ width: `${percent}%`, background: percentColor(percent) }}
                       />
                     </div>
                   </div>
@@ -257,9 +259,9 @@ export const TracksView: React.FC<TracksViewProps> = ({
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
-                        if (confirm(`Удалить ветку «${track.title}»?`)) {
-                          onDeleteTrack(track.id);
-                        }
+                        void askConfirm(`Удалить ветку «${track.title}»?`, 'Удалить').then(
+                          (ok) => ok && onDeleteTrack(track.id)
+                        );
                       }}
                       className="p-1.5 text-[var(--text-muted)] hover:text-rose-400 rounded transition-colors"
                       title="Удалить ветку"

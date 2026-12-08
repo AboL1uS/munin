@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { TopicGroup } from '../types';
 import { TaskRow } from './TaskRow';
+import { percentColor } from '../utils/schedule';
 
 interface TopicCardProps {
   topic: TopicGroup;
@@ -144,8 +145,8 @@ export const TopicCard: React.FC<TopicCardProps> = ({
             {/* Micro progress bar */}
             <div className="w-24 h-1 bg-[var(--bg-subtle)] rounded-full overflow-hidden mt-2">
               <div
-                className="h-full bg-[var(--accent)] transition-all duration-300"
-                style={{ width: `${percent}%` }}
+                className="h-full transition-all duration-500 ease-out"
+                style={{ width: `${percent}%`, background: percentColor(percent) }}
               />
             </div>
           </div>

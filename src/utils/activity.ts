@@ -21,31 +21,30 @@ export function loadActivityLog(): ActivityMap {
   try {
     const saved = localStorage.getItem(ACTIVITY_STORAGE_KEY);
     if (saved) {
-      return JSON.parse(saved);
+      return stripSampleActivity(JSON.parse(saved));
     }
   } catch (e) {
     console.error('Error loading activity log:', e);
   }
 
-  // Seed sample initial activity over the past 3 weeks to make heatmap feel alive
-  const initial: ActivityMap = {};
-  const today = new Date();
-  const sampleDays = [0, 1, 2, 4, 5, 7, 8, 9, 11, 12, 14, 15, 16, 18, 19, 21];
-  sampleDays.forEach((offset) => {
-    const d = new Date(today);
-    d.setDate(today.getDate() - offset);
-    const key = formatDateKey(d);
-    // Random 1 to 5 activities
-    initial[key] = Math.floor(Math.random() * 4) + 2;
-  });
+  return {};
+}
 
-  try {
-    localStorage.setItem(ACTIVITY_STORAGE_KEY, JSON.stringify(initial));
-  } catch {
-    // ignore
-  }
-
-  return initial;
+/**
+ * Раньше при первом запуске журнал заполнялся случайными «активными» днями.
+ * Если этот узор на месте, убираем его. Настоящих записей до первого запуска быть не может.
+ */
+export function stripSampleActivity(log: ActivityMap): ActivityMap {
+  const keys = Object.keys(log).sort();
+  if (!keys.length) return log;
+  const [y, m, d] = keys[0].split('-').map(Number);
+  const dayKey = (offset: number) => formatDateKey(new Date(y, m - 1, d + 21 - offset));
+  const sample = [1, 2, 4, 5, 7, 8, 9, 11, 12, 14, 15, 16, 18, 19, 21].map(dayKey);
+  const firstRun = dayKey(0);
+  const before = keys.filter((k) => k < firstRun);
+  const matches =
+    before.length === sample.length && sample.every((k) => log[k] >= 2 && log[k] <= 5);
+  return matches ? Object.fromEntries(Object.entries(log).filter(([k]) => k >= firstRun)) : log;
 }
 
 export function saveActivityLog(log: ActivityMap): void {

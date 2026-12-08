@@ -9,7 +9,7 @@ on:
       tag_name:
         description: 'Tag version for release (e.g. v1.0.0)'
         required: false
-        default: 'v1.0.0'
+        default: 'v5.1.0'
 
 permissions:
   contents: write
@@ -37,20 +37,20 @@ jobs:
           node-version: 20
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
       - name: Build Web App (Vite)
         run: npm run build
 
       - name: Build Windows Executables
         if: matrix.platform == 'windows'
-        run: npx electron-builder --win portable nsis
+        run: npx electron-builder --win nsis portable --publish never
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build macOS Application (DMG & ZIP)
         if: matrix.platform == 'macos'
-        run: npx electron-builder --mac dmg zip
+        run: npx electron-builder --mac dmg zip --publish never
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_IDENTITY_AUTO_DISCOVERY: false
@@ -59,8 +59,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
         with:
-          tag_name: ${{ github.ref_name || inputs.tag_name }}
-          name: Munin ${{ github.ref_name || inputs.tag_name }}
+          tag_name: ${{ inputs.tag_name || github.ref_name }}
+          name: Munin ${{ inputs.tag_name || github.ref_name }}
           draft: false
           prerelease: false
           generate_release_notes: true
