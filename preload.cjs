@@ -13,6 +13,8 @@ contextBridge.exposeInMainWorld('munin', {
     return () => ipcRenderer.removeListener('munin:update', handler);
   },
   installUpdate: () => ipcRenderer.send('munin:install-update'),
+  getDataDir: () => ipcRenderer.invoke('munin:get-data-dir'),
+  chooseDataDir: (reset) => ipcRenderer.invoke('munin:choose-data-dir', !!reset),
   readPlanFile: () => ipcRenderer.invoke('munin:read-plan-file'),
   writePlanFile: (json) => ipcRenderer.send('munin:write-plan-file', json),
   onPlanFile: (cb) => {

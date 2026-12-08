@@ -16,6 +16,9 @@ declare global {
       openBackups?: () => void;
       onUpdate?: (cb: (u: UpdateInfo) => void) => () => void;
       installUpdate?: () => void;
+      /** Папка копий и plan.json */
+      getDataDir?: () => Promise<string>;
+      chooseDataDir?: (reset?: boolean) => Promise<{ dir: string } | { error: string } | null>;
       /** Файл плана «Документы/Munin/plan.json» (см. utils/planFile.ts) */
       readPlanFile?: () => Promise<string | null>;
       writePlanFile?: (json: string) => void;
