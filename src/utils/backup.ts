@@ -1,6 +1,6 @@
 import { LearningTrack } from '../types';
 
-export type BackupKind = 'daily' | 'before-import' | 'before-reset';
+export type BackupKind = 'daily' | 'before-import' | 'before-reset' | 'before-file';
 
 export const LAST_BACKUP_KEY = 'munin_last_backup';
 
@@ -16,6 +16,10 @@ declare global {
       openBackups?: () => void;
       onUpdate?: (cb: (u: UpdateInfo) => void) => () => void;
       installUpdate?: () => void;
+      /** Файл плана «Документы/Munin/plan.json» (см. utils/planFile.ts) */
+      readPlanFile?: () => Promise<string | null>;
+      writePlanFile?: (json: string) => void;
+      onPlanFile?: (cb: (json: string) => void) => () => void;
     };
   }
 }

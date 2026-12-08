@@ -26,7 +26,7 @@ process.on('uncaughtException', (err) => log('uncaught', err && err.stack));
 const backupDir = () => path.join(app.getPath('documents'), 'Munin');
 const KEEP = 7;
 ipcMain.handle('munin:save-backup', (_event, json, kind) => {
-  if (typeof json !== 'string' || !['daily', 'before-import', 'before-reset'].includes(kind)) return null;
+  if (typeof json !== 'string' || !['daily', 'before-import', 'before-reset', 'before-file'].includes(kind)) return null;
   try {
     JSON.parse(json);
     const dir = backupDir();
@@ -55,6 +55,48 @@ ipcMain.on('munin:open-backups', () => {
   fs.mkdirSync(backupDir(), { recursive: true });
   shell.openPath(backupDir());
 });
+
+// --- Файл плана для Claude: «Документы/Munin/plan.json» ---
+// Munin пишет туда ветки и дела графика при каждом изменении. Если файл поменял кто-то другой,
+// окно получает новое содержимое и подхватывает его.
+const planFile = () => path.join(backupDir(), 'plan.json');
+let lastPlanJson = null;
+let planTimer = null;
+ipcMain.handle('munin:read-plan-file', () => {
+  try {
+    return fs.readFileSync(planFile(), 'utf8');
+  } catch {
+    return null;
+  }
+});
+ipcMain.on('munin:write-plan-file', (_event, json) => {
+  if (typeof json !== 'string' || json === lastPlanJson) return;
+  try {
+    JSON.parse(json);
+    fs.mkdirSync(backupDir(), { recursive: true });
+    fs.writeFileSync(planFile() + '.tmp', json);
+    fs.renameSync(planFile() + '.tmp', planFile());
+    lastPlanJson = json;
+  } catch (err) {
+    log('plan file write failed', err && err.stack);
+  }
+});
+function watchPlanFile() {
+  // Опрос раз в 2 секунды надёжнее fs.watch, когда файл заменяют целиком
+  fs.watchFile(planFile(), { interval: 2000 }, () => {
+    clearTimeout(planTimer);
+    planTimer = setTimeout(() => {
+      let json;
+      try {
+        json = fs.readFileSync(planFile(), 'utf8');
+      } catch {
+        return;
+      }
+      if (json === lastPlanJson || !win || win.isDestroyed()) return;
+      win.webContents.send('munin:plan-file', json);
+    }, 500);
+  });
+}
 
 // --- Обновления из GitHub Releases ---
 // Windows (установщик): скачивается само, потом «Перезапустить и обновить».
@@ -233,6 +275,7 @@ app.on('second-instance', showWindow);
 app.whenReady().then(() => {
   createWindow();
   setupUpdates();
+  watchPlanFile();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
