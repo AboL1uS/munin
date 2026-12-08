@@ -37,6 +37,7 @@ import { AlarmRinging } from './components/AlarmRinging';
 import { createStarterTracks, mergeStarterTracks } from './data/starterTracks';
 import { WelcomeModal, WelcomeChoice } from './components/WelcomeModal';
 import { checkBackup, LAST_BACKUP_KEY, saveBackup, UpdateInfo } from './utils/backup';
+import { parsePlanFile, serializePlan } from './utils/planFile';
 import { isAndroidApp, MuninAlarm, syncNativeAlarms } from './utils/nativeAlarm';
 import { ScheduleView } from './components/ScheduleView';
 import { Navbar } from './components/Navbar';
@@ -746,6 +747,7 @@ export default function App() {
         : { ...emptySchedule(), blocks: c.wake ? [wakeBlock(c.wake)] : [] }
     );
     localStorage.setItem(WELCOME_KEY, 'done');
+    welcomedNow.current = true;
     setShowWelcome(false);
     setCurrentView('schedule');
   };
@@ -778,6 +780,51 @@ export default function App() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [todayKey, showWelcome]);
+
+  // Файл плана «Документы/Munin/plan.json»: Munin пишет его сам и подхватывает чужие правки
+  const planRef = useRef({ tracks, schedule });
+  planRef.current = { tracks, schedule };
+  const backupRef = useRef(buildBackup);
+  backupRef.current = buildBackup;
+  const planFileReady = useRef(false);
+  const welcomedNow = useRef(false);
+  const currentPlanJson = () => serializePlan(planRef.current.tracks, planRef.current.schedule);
+
+  const applyPlanFile = useCallback(async (json: string) => {
+    const { tracks: t, schedule: s } = planRef.current;
+    const next = parsePlanFile(json, { tracks: t, blocks: s.blocks, categories: s.categories ?? [] });
+    if (!next) {
+      console.error('plan.json: файл не похож на план Munin, пропускаю');
+      return;
+    }
+    if (serializePlan(next.tracks, next) === serializePlan(t, s)) return;
+    await saveBackup(backupRef.current(), 'before-file');
+    setTracks(next.tracks);
+    setSchedule((prev) => ({ ...prev, blocks: next.blocks, categories: next.categories }));
+  }, []);
+
+  useEffect(() => {
+    const api = window.munin;
+    if (showWelcome || planFileReady.current || !api?.readPlanFile) return;
+    if (welcomedNow.current) {
+      // После знакомства или сброса старый файл не нужен: его перезапишет новый план
+      planFileReady.current = true;
+      api.writePlanFile?.(currentPlanJson());
+      return;
+    }
+    void api.readPlanFile().then(async (json) => {
+      if (json) await applyPlanFile(json);
+      planFileReady.current = true;
+      api.writePlanFile?.(currentPlanJson());
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showWelcome, applyPlanFile]);
+
+  useEffect(() => window.munin?.onPlanFile?.((json) => void applyPlanFile(json)), [applyPlanFile]);
+
+  useEffect(() => {
+    if (planFileReady.current) window.munin?.writePlanFile?.(serializePlan(tracks, schedule));
+  }, [tracks, schedule.blocks, schedule.categories]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleExportData = () => {
     const blob = new Blob([buildBackup()], { type: 'application/json' });

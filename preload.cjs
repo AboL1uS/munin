@@ -13,4 +13,11 @@ contextBridge.exposeInMainWorld('munin', {
     return () => ipcRenderer.removeListener('munin:update', handler);
   },
   installUpdate: () => ipcRenderer.send('munin:install-update'),
+  readPlanFile: () => ipcRenderer.invoke('munin:read-plan-file'),
+  writePlanFile: (json) => ipcRenderer.send('munin:write-plan-file', json),
+  onPlanFile: (cb) => {
+    const handler = (_event, json) => cb(json);
+    ipcRenderer.on('munin:plan-file', handler);
+    return () => ipcRenderer.removeListener('munin:plan-file', handler);
+  },
 });
