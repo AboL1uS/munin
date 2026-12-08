@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
-import { LearningTrack, UserProfile, ActivityMap, ThemeId } from '../types';
-import { THEME_OPTIONS } from '../utils/theme';
-import { ActivityHeatmap } from './ActivityHeatmap';
+import { LearningTrack, UserProfile, ActivityMap } from '../types';
+import { ScheduleState } from '../utils/schedule';
+import { ResultsPanel } from './ResultsPanel';
 import {
   Camera,
   Trash2,
@@ -9,19 +9,17 @@ import {
   Check,
   CheckCircle2,
   ArrowRight,
-  Download,
-  Upload,
   RotateCcw,
   Sparkles,
-  Palette,
 } from 'lucide-react';
+import { showMessage } from './Dialog';
 
 interface ProfileViewProps {
   profile: UserProfile;
   tracks: LearningTrack[];
   activity: ActivityMap;
-  currentTheme: ThemeId;
-  onSelectTheme: (theme: ThemeId) => void;
+  schedule: ScheduleState;
+  now: Date;
   onUpdateProfile: (updated: Partial<UserProfile>) => void;
   onSelectTrack: (trackId: string) => void;
   onExportData: () => void;
@@ -33,8 +31,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   profile,
   tracks,
   activity,
-  currentTheme,
-  onSelectTheme,
+  schedule,
+  now,
   onUpdateProfile,
   onSelectTrack,
   onExportData,
@@ -53,7 +51,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     if (!file) return;
 
     if (!file.type.startsWith('image/')) {
-      alert('Пожалуйста, выберите файл изображения (PNG, JPG, WebP).');
+      void showMessage('Пожалуйста, выберите файл изображения (PNG, JPG, WebP).');
       return;
     }
 
@@ -335,61 +333,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
       </div>
 
-      {/* Streak Heatmap Calendar */}
-      <ActivityHeatmap activity={activity} />
-
-      {/* Theme Selection Section */}
-      <div className="p-6 rounded-3xl bg-[var(--bg-card)] border border-[var(--border-card)] space-y-4 transition-colors">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Palette className="w-4 h-4 text-[var(--accent)]" />
-            <h3 className="text-xs uppercase tracking-widest font-bold text-[var(--text-main)]">
-              Цветовая тема приложения
-            </h3>
-          </div>
-          <span className="text-xs text-[var(--text-muted)] font-mono">
-            5 вариантов
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
-          {THEME_OPTIONS.map((t) => {
-            const isSelected = t.id === currentTheme;
-            return (
-              <button
-                key={t.id}
-                onClick={() => onSelectTheme(t.id)}
-                className={`p-3 rounded-2xl border text-left transition-all flex flex-col justify-between gap-3 ${
-                  isSelected
-                    ? 'border-[var(--accent)] bg-[var(--bg-subtle)] shadow-xs scale-102'
-                    : 'border-[var(--border-subtle)] hover:border-[var(--border-card)] hover:bg-[var(--bg-card-hover)]'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <div
-                    className="w-6 h-6 rounded-full border border-black/20 flex items-center justify-center shadow-xs"
-                    style={{ backgroundColor: t.previewColor }}
-                  >
-                    <div
-                      className="w-2 h-2 rounded-full"
-                      style={{ backgroundColor: t.accentColor }}
-                    />
-                  </div>
-                  {isSelected && (
-                    <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[var(--accent)] text-[var(--accent-text)]">
-                      Активна
-                    </span>
-                  )}
-                </div>
-                <div>
-                  <div className="text-xs font-semibold text-[var(--text-main)]">{t.name}</div>
-                  <div className="text-[10px] text-[var(--text-muted)] truncate">{t.subtitle}</div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      <ResultsPanel schedule={schedule} activity={activity} now={now} />
 
       {/* Track-by-Track Progress Breakdown */}
       <div className="space-y-4">
@@ -470,52 +414,29 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
       </div>
 
-      {/* Data Management, Export & Backup */}
-      <div className="p-6 rounded-3xl bg-[var(--bg-card)] border border-[var(--border-card)] space-y-4 transition-colors">
-        <div className="flex items-center justify-between flex-wrap gap-2">
-          <div>
-            <h3 className="text-xs uppercase tracking-widest font-semibold text-[var(--text-main)]">
-              Экспорт и резервное копирование
-            </h3>
-            <p className="text-xs text-[var(--text-muted)] mt-0.5">
-              Сохраните прогресс в JSON-файл или восстановите на другом компьютере
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 flex-wrap">
-            <button
-              onClick={onExportData}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[var(--bg-subtle)] hover:bg-[var(--bg-card-hover)] text-[var(--text-main)] border border-[var(--border-subtle)] text-xs font-medium transition-colors"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Скачать копию (.json)</span>
+      {/* Версия, копии и сброс */}
+      <div className="flex items-center justify-between flex-wrap gap-2 px-2 text-[11px] text-[var(--text-muted)]">
+        <span>
+          Munin {__APP_VERSION__}
+          {window.munin?.openBackups && ' · копия за каждый день сама сохраняется в «Документы/Munin»'}
+        </span>
+        <div className="flex items-center gap-3">
+          <button onClick={() => importInputRef.current?.click()} className="hover:text-[var(--text-main)] underline">
+            Восстановить из файла
+          </button>
+          <input ref={importInputRef} type="file" accept=".json,application/json" onChange={handleImportFile} className="hidden" />
+          {window.munin?.openBackups && (
+            <button onClick={() => window.munin?.openBackups?.()} className="hover:text-[var(--text-main)] underline">
+              Папка с копиями
             </button>
-
-            <button
-              onClick={() => importInputRef.current?.click()}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[var(--bg-subtle)] hover:bg-[var(--bg-card-hover)] text-[var(--text-main)] border border-[var(--border-subtle)] text-xs font-medium transition-colors"
-            >
-              <Upload className="w-3.5 h-3.5" />
-              <span>Восстановить (.json)</span>
-            </button>
-
-            <input
-              ref={importInputRef}
-              type="file"
-              accept=".json,application/json"
-              onChange={handleImportFile}
-              className="hidden"
-            />
-
-            <button
-              onClick={onOpenResetModal}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs text-[var(--text-muted)] hover:text-rose-400 transition-colors"
-              title="Сбросить все данные трекера к исходным"
-            >
-              <RotateCcw className="w-3 h-3" />
-              <span>Сбросить</span>
-            </button>
-          </div>
+          )}
+          <button
+            onClick={onOpenResetModal}
+            className="flex items-center gap-1 hover:text-rose-400 transition-colors"
+            title="Сбросить все данные трекера к исходным"
+          >
+            <RotateCcw className="w-3 h-3" /> Сбросить
+          </button>
         </div>
       </div>
     </div>

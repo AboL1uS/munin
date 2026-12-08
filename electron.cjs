@@ -1,9 +1,149 @@
-const { app, BrowserWindow, Menu } = require('electron');
+const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, powerSaveBlocker, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
+let win = null;
+let tray = null;
+let quitting = false;
+let background = false;
+let blockerId = null;
+
+const RELEASES_URL = 'https://github.com/AboL1uS/munin/releases/latest';
+
+// Простой журнал ошибок рядом с данными: его можно прислать автору
+function log(...parts) {
+  const line = `${new Date().toISOString()} ${parts.map(String).join(' ')}\n`;
+  console.error(line.trim());
+  try {
+    fs.appendFileSync(path.join(app.getPath('userData'), 'munin.log'), line);
+  } catch {
+    // ignore
+  }
+}
+process.on('uncaughtException', (err) => log('uncaught', err && err.stack));
+
+// --- Копии данных: «Документы/Munin», по 7 последних каждого вида ---
+const backupDir = () => path.join(app.getPath('documents'), 'Munin');
+const KEEP = 7;
+ipcMain.handle('munin:save-backup', (_event, json, kind) => {
+  if (typeof json !== 'string' || !['daily', 'before-import', 'before-reset'].includes(kind)) return null;
+  try {
+    JSON.parse(json);
+    const dir = backupDir();
+    fs.mkdirSync(dir, { recursive: true });
+    const stamp = new Date().toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '-');
+    const prefix = kind === 'daily' ? 'munin-' : `munin-${kind}-`;
+    const name = kind === 'daily' ? `munin-${stamp.slice(0, 10)}.json` : `${prefix}${stamp}.json`;
+    const file = path.join(dir, name);
+    fs.writeFileSync(file + '.tmp', json);
+    fs.renameSync(file + '.tmp', file);
+    // Старые копии этого вида удаляем
+    const daily = /^munin-\d{4}-\d{2}-\d{2}\.json$/;
+    const same = fs
+      .readdirSync(dir)
+      .filter((f) => (kind === 'daily' ? daily.test(f) : f.startsWith(prefix) && f.endsWith('.json')))
+      .sort()
+      .reverse();
+    same.slice(KEEP).forEach((f) => fs.unlinkSync(path.join(dir, f)));
+    return file;
+  } catch (err) {
+    log('backup failed', err && err.stack);
+    return null;
+  }
+});
+ipcMain.on('munin:open-backups', () => {
+  fs.mkdirSync(backupDir(), { recursive: true });
+  shell.openPath(backupDir());
+});
+
+// --- Обновления из GitHub Releases ---
+// Windows (установщик): скачивается само, потом «Перезапустить и обновить».
+// Mac без подписи и portable-версия: только подсказка со ссылкой на скачивание.
+let updateReady = false;
+function setupUpdates() {
+  if (!app.isPackaged) return;
+  let autoUpdater;
+  try {
+    ({ autoUpdater } = require('electron-updater'));
+  } catch (err) {
+    return log('updater missing', err);
+  }
+  const canInstall = process.platform === 'win32' && !process.env.PORTABLE_EXECUTABLE_DIR;
+  autoUpdater.autoDownload = canInstall;
+  autoUpdater.autoInstallOnAppQuit = canInstall;
+  const send = (info) => win && win.webContents.send('munin:update', info);
+  autoUpdater.on('update-available', (info) => {
+    if (!canInstall) send({ version: info.version, state: 'manual' });
+  });
+  autoUpdater.on('update-downloaded', (info) => {
+    updateReady = true;
+    send({ version: info.version, state: 'downloaded' });
+  });
+  autoUpdater.on('error', (err) => log('update error', err && err.message));
+  const check = () => autoUpdater.checkForUpdates().catch((err) => log('update check', err && err.message));
+  setTimeout(check, 10000);
+  setInterval(check, 6 * 3600000);
+  ipcMain.on('munin:install-update', () => {
+    if (updateReady) {
+      quitting = true;
+      autoUpdater.quitAndInstall();
+    } else {
+      shell.openExternal(RELEASES_URL);
+    }
+  });
+}
+
+function showWindow() {
+  if (!win) return createWindow();
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
+
+function ensureTray() {
+  if (tray) return;
+  tray = new Tray(path.join(__dirname, 'dist', process.platform === 'win32' ? 'icon.ico' : 'favicon.ico'));
+  tray.setToolTip('Munin');
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: 'Открыть Munin', click: showWindow },
+      { label: 'Выйти (будильник не сработает)', click: () => app.quit() },
+    ])
+  );
+  tray.on('click', showWindow);
+}
+
+ipcMain.on('munin:show', () => {
+  showWindow();
+  // Поднять окно поверх остальных, но не держать его там
+  win.setAlwaysOnTop(true);
+  setTimeout(() => win && win.setAlwaysOnTop(false), 3000);
+});
+ipcMain.on('munin:power', (_event, options) => {
+  background = Boolean(options.background);
+  if (background) {
+    try {
+      ensureTray();
+    } catch (err) {
+      console.error('Tray failed:', err);
+      background = false; // без значка в трее окно нельзя прятать
+    }
+  }
+  if (options.keepAwake && blockerId === null) {
+    blockerId = powerSaveBlocker.start('prevent-app-suspension');
+  } else if (!options.keepAwake && blockerId !== null) {
+    powerSaveBlocker.stop(blockerId);
+    blockerId = null;
+  }
+});
+ipcMain.handle('munin:get-autostart', () => app.getLoginItemSettings().openAtLogin);
+ipcMain.handle('munin:set-autostart', (_event, on) => {
+  app.setLoginItemSettings({ openAtLogin: Boolean(on) });
+  return app.getLoginItemSettings().openAtLogin;
+});
+
 function createWindow() {
-  const win = new BrowserWindow({
+  win = new BrowserWindow({
     width: 1280,
     height: 840,
     minWidth: 860,
@@ -15,8 +155,20 @@ function createWindow() {
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
-      webSecurity: false, // Allows file:// protocol to load local fonts and assets cleanly
+      preload: path.join(__dirname, 'preload.cjs'),
+      autoplayPolicy: 'no-user-gesture-required', // будильник звучит без клика
+      backgroundThrottling: false, // напоминания работают и в свёрнутом окне
     },
+  });
+
+  win.on('close', (event) => {
+    if (background && !quitting) {
+      event.preventDefault();
+      win.hide();
+    }
+  });
+  win.on('closed', () => {
+    win = null;
   });
 
   // Only consider dev if explicitly not packaged and development mode is enabled
@@ -34,16 +186,29 @@ function createWindow() {
       indexPath = path.join(app.getAppPath(), 'dist', 'index.html');
     }
 
-    win.loadFile(indexPath).catch((err) => {
-      console.error('Failed to load local index.html:', err);
-      win.webContents.openDevTools();
-    });
+    win.loadFile(indexPath).catch((err) => log('load failed', err));
   }
 
-  // Handle any load failure
-  win.webContents.on('did-fail-load', (event, errorCode, errorDescription) => {
-    console.error('Page failed to load:', errorCode, errorDescription);
-    win.webContents.openDevTools();
+  const failed = (what) => {
+    log(what);
+    dialog.showErrorBox(
+      'Munin не запустился',
+      `Попробуй перезапустить Munin или переустановить его. Данные при этом не пропадут.\n\nЖурнал: ${path.join(app.getPath('userData'), 'munin.log')}\n${what}`
+    );
+  };
+  win.webContents.on('did-fail-load', (_event, code, description) => failed(`page failed ${code} ${description}`));
+  win.webContents.on('render-process-gone', (_event, details) => {
+    log('renderer gone', details.reason);
+    if (details.reason !== 'clean-exit' && win) win.reload();
+  });
+
+  // Внешние ссылки открываются в браузере, а не внутри Munin
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:/.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (event, url) => {
+    if (!url.startsWith('file:') && !url.startsWith('http://localhost')) event.preventDefault();
   });
 
   // Press F12 or Ctrl+Shift+I to toggle DevTools
@@ -54,8 +219,20 @@ function createWindow() {
   });
 }
 
+// Без этого Windows не показывает уведомления
+app.setAppUserModelId('com.munin.app');
+
+app.on('before-quit', () => {
+  quitting = true;
+});
+
+// Повторный запуск открывает уже работающий Munin
+if (!app.requestSingleInstanceLock()) app.exit(0);
+app.on('second-instance', showWindow);
+
 app.whenReady().then(() => {
   createWindow();
+  setupUpdates();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {

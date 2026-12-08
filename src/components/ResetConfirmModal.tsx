@@ -5,12 +5,14 @@ interface ResetConfirmModalProps {
   isOpen: boolean;
   onClose: () => void;
   onConfirm: () => void;
+  message?: string;
 }
 
 export const ResetConfirmModal: React.FC<ResetConfirmModalProps> = ({
   isOpen,
   onClose,
   onConfirm,
+  message,
 }) => {
   if (!isOpen) return null;
 
@@ -35,7 +37,7 @@ export const ResetConfirmModal: React.FC<ResetConfirmModalProps> = ({
         </div>
 
         <p className="text-xs text-[var(--text-muted)] mb-6 leading-relaxed">
-          Все отмеченные галочки и добавленные вами темы или задачи будут возвращены к первоначальному состоянию. Это действие нельзя отменить.
+          {message ?? 'Все галочки в этой ветке снимутся. Это действие нельзя отменить.'}
         </p>
 
         <div className="flex items-center justify-end gap-3">

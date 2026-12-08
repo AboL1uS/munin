@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { LearningTrack } from '../types';
 import { Plus, GitBranch, ArrowRight, Trash2, Edit2, CheckCircle2, BookOpen } from 'lucide-react';
+import { askConfirm } from './Dialog';
 
 interface TracksViewProps {
   tracks: LearningTrack[];
@@ -257,9 +258,9 @@ export const TracksView: React.FC<TracksViewProps> = ({
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
-                        if (confirm(`Удалить ветку «${track.title}»?`)) {
-                          onDeleteTrack(track.id);
-                        }
+                        void askConfirm(`Удалить ветку «${track.title}»?`, 'Удалить').then(
+                          (ok) => ok && onDeleteTrack(track.id)
+                        );
                       }}
                       className="p-1.5 text-[var(--text-muted)] hover:text-rose-400 rounded transition-colors"
                       title="Удалить ветку"

@@ -1,7 +1,7 @@
-import React from 'react';
-import { AppView, LearningTrack, UserProfile, ThemeId } from '../types';
-import { Layers, User, ChevronRight, Search, Palette, Timer } from 'lucide-react';
-import { RavenLogo } from './RavenLogo';
+import React, { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { CalendarCheck, Layers, Menu, Search, Timer, User, X, ChevronRight } from 'lucide-react';
+import { AppView, LearningTrack, UserProfile } from '../types';
 
 interface NavbarProps {
   currentView: AppView;
@@ -12,10 +12,9 @@ interface NavbarProps {
   overallPercent: number;
   onOpenCommandPalette: () => void;
   onOpenPomodoro: () => void;
-  onOpenThemeSelector: () => void;
-  currentTheme: ThemeId;
 }
 
+/** Верхняя полоска: только меню и название страницы. Всё остальное спрятано в меню. */
 export const Navbar: React.FC<NavbarProps> = ({
   currentView,
   onSelectView,
@@ -25,152 +24,100 @@ export const Navbar: React.FC<NavbarProps> = ({
   overallPercent,
   onOpenCommandPalette,
   onOpenPomodoro,
-  onOpenThemeSelector,
 }) => {
+  const [open, setOpen] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    const onDown = (e: MouseEvent) => {
+      if (panel.current && !panel.current.contains(e.target as Node)) setOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('mousedown', onDown);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('mousedown', onDown);
+    };
+  }, [open]);
+
+  const pick = (run: () => void) => () => {
+    setOpen(false);
+    run();
+  };
+
+  const title =
+    currentView === 'schedule' ? 'График'
+      : currentView === 'tracks' ? 'Ветки обучения'
+        : currentView === 'track_detail' ? activeTrack?.title ?? 'Ветка'
+          : 'Профиль';
+
+  const item = (active: boolean) =>
+    `w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-sm text-left transition-colors ${
+      active
+        ? 'bg-[var(--accent)] text-[var(--accent-text)] font-medium'
+        : 'text-[var(--text-main)] hover:bg-[var(--bg-subtle)]'
+    }`;
+
   return (
     <header className="w-full border-b border-[var(--border-subtle)] bg-[var(--bg-nav)] backdrop-blur-md sticky top-0 z-40 transition-colors">
-      <div className="max-w-7xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-3 sm:gap-4">
-        {/* Left: Brand / Raven Logo */}
-        <div className="flex items-center gap-3 sm:gap-6">
-          <button
-            onClick={() => onSelectView('tracks')}
-            className="flex items-center group text-left focus:outline-none p-1 rounded-2xl transition-transform hover:scale-105"
-            title="Перейти к списку веток"
-            aria-label="Ветки обучения"
-          >
-            <div className="w-9 h-9 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] group-hover:border-[var(--border-card-hover)] flex items-center justify-center text-[var(--text-main)] transition-colors shadow-xs">
-              <RavenLogo className="w-6 h-6" />
-            </div>
-          </button>
+      <div ref={panel} className="relative max-w-7xl mx-auto px-4 sm:px-8 h-14 flex items-center gap-3">
+        <button
+          onClick={() => setOpen(!open)}
+          aria-expanded={open}
+          aria-label={open ? 'Закрыть меню' : 'Меню'}
+          className="p-2 -ml-2 rounded-full text-[var(--text-main)] hover:bg-[var(--bg-subtle)] transition-colors"
+        >
+          {open ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+        </button>
+        <span className="text-sm font-medium truncate">{title}</span>
 
-          {/* Breadcrumb or View Nav */}
-          <nav className="hidden md:flex items-center gap-1.5 text-xs">
-            <button
-              onClick={() => onSelectView('tracks')}
-              className={`px-3 py-1.5 rounded-full transition-all flex items-center gap-1.5 ${
-                currentView === 'tracks'
-                  ? 'bg-[var(--accent)] text-[var(--accent-text)] font-semibold shadow-xs'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-subtle)]'
-              }`}
+        <AnimatePresence>
+          {open && (
+            <motion.nav
+              initial={{ opacity: 0, y: -8, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -8, scale: 0.98 }}
+              transition={{ duration: 0.15, ease: 'easeOut' }}
+              className="absolute left-2 sm:left-6 top-14 mt-1 w-[min(18rem,calc(100vw-1rem))] p-2 rounded-3xl bg-[var(--bg-card)] border border-[var(--border-card)] shadow-2xl origin-top-left"
             >
-              <Layers className="w-3.5 h-3.5" />
-              <span>Ветки обучения</span>
-              <span
-                className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${
-                  currentView === 'tracks'
-                    ? 'bg-black/15 text-current'
-                    : 'bg-[var(--bg-subtle)] text-[var(--text-muted)]'
-                }`}
-              >
-                {tracksCount}
-              </span>
-            </button>
-
-            {activeTrack && (
-              <>
-                <ChevronRight className="w-3.5 h-3.5 text-[var(--text-subtle)]" />
-                <button
-                  onClick={() => onSelectView('track_detail')}
-                  className={`px-3 py-1.5 rounded-full transition-all flex items-center gap-1.5 truncate max-w-[200px] ${
-                    currentView === 'track_detail'
-                      ? 'bg-[var(--accent)] text-[var(--accent-text)] font-semibold shadow-xs'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-subtle)]'
-                  }`}
-                  title={activeTrack.title}
-                >
+              <button className={item(currentView === 'schedule')} onClick={pick(() => onSelectView('schedule'))}>
+                <CalendarCheck className="w-4 h-4" /> График
+              </button>
+              <button className={item(currentView === 'tracks')} onClick={pick(() => onSelectView('tracks'))}>
+                <Layers className="w-4 h-4" />
+                <span className="flex-1">Ветки обучения</span>
+                <span className="text-[11px] font-mono opacity-70">{tracksCount}</span>
+              </button>
+              {activeTrack && (
+                <button className={`${item(currentView === 'track_detail')} pl-10`} onClick={pick(() => onSelectView('track_detail'))}>
+                  <ChevronRight className="w-3.5 h-3.5 opacity-60" />
                   <span className="truncate">{activeTrack.title}</span>
                 </button>
-              </>
-            )}
-          </nav>
-        </div>
-
-        {/* Center/Right Actions: Quick Search, Timer Icon, Theme, Profile */}
-        <div className="flex items-center gap-2 sm:gap-2.5">
-          {/* Quick Search Button (Ctrl+K) */}
-          <button
-            onClick={onOpenCommandPalette}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-[var(--bg-subtle)] hover:bg-[var(--bg-card-hover)] text-[var(--text-muted)] hover:text-[var(--text-main)] border border-[var(--border-subtle)] transition-all text-xs"
-            title="Быстрый поиск (Ctrl+K)"
-          >
-            <Search className="w-3.5 h-3.5" />
-            <span className="hidden lg:inline text-xs">Поиск...</span>
-            <kbd className="hidden sm:inline-block px-1.5 py-0.2 text-[9px] font-mono rounded bg-[var(--bg-card)] border border-[var(--border-card)] text-[var(--text-subtle)]">
-              Ctrl+K
-            </kbd>
-          </button>
-
-          {/* Pomodoro Focus Timer Button - pure icon without text as requested */}
-          <button
-            onClick={onOpenPomodoro}
-            className="p-2 rounded-full bg-[var(--bg-subtle)] hover:bg-[var(--bg-card-hover)] text-[var(--text-muted)] hover:text-[var(--text-main)] border border-[var(--border-subtle)] transition-all"
-            title="Таймер"
-            aria-label="Таймер"
-          >
-            <Timer className="w-3.5 h-3.5" />
-          </button>
-
-          {/* Theme Selector Button */}
-          <button
-            onClick={onOpenThemeSelector}
-            className="p-2 rounded-full bg-[var(--bg-subtle)] hover:bg-[var(--bg-card-hover)] text-[var(--text-muted)] hover:text-[var(--text-main)] border border-[var(--border-subtle)] transition-colors"
-            title="Сменить тему оформления"
-          >
-            <Palette className="w-3.5 h-3.5" />
-          </button>
-
-          {/* Mobile tracks icon */}
-          <button
-            onClick={() => onSelectView('tracks')}
-            className={`md:hidden p-2 rounded-full transition-colors border border-[var(--border-subtle)] ${
-              currentView === 'tracks'
-                ? 'bg-[var(--accent)] text-[var(--accent-text)]'
-                : 'bg-[var(--bg-subtle)] text-[var(--text-muted)]'
-            }`}
-            title="Ветки"
-          >
-            <Layers className="w-3.5 h-3.5" />
-          </button>
-
-          {/* Profile Button */}
-          <button
-            onClick={() => onSelectView('profile')}
-            className={`flex items-center gap-2 p-1 pl-2.5 rounded-full border transition-all ${
-              currentView === 'profile'
-                ? 'bg-[var(--accent)] text-[var(--accent-text)] border-[var(--accent)] font-medium shadow-xs'
-                : 'bg-[var(--bg-subtle)] hover:bg-[var(--bg-card-hover)] text-[var(--text-main)] border-[var(--border-subtle)]'
-            }`}
-            title="Профиль и статистика"
-          >
-            <div className="flex flex-col text-right hidden sm:flex">
-              <span className="text-[11px] font-medium leading-tight truncate max-w-[90px]">
-                {profile.name}
-              </span>
-              <span className="text-[9px] opacity-75 font-mono leading-none mt-0.5">
-                {overallPercent}% готово
-              </span>
-            </div>
-
-            {profile.avatar ? (
-              <img
-                src={profile.avatar}
-                alt={profile.name}
-                className="w-7 h-7 rounded-full object-cover border border-black/10"
-                referrerPolicy="no-referrer"
-              />
-            ) : (
-              <div
-                className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs ${
-                  currentView === 'profile'
-                    ? 'bg-black/20 text-current'
-                    : 'bg-[var(--bg-card)] text-[var(--text-main)]'
-                }`}
-              >
-                {profile.name.charAt(0).toUpperCase() || <User className="w-3.5 h-3.5" />}
-              </div>
-            )}
-          </button>
-        </div>
+              )}
+              <div className="my-1.5 border-t border-[var(--border-subtle)]" />
+              <button className={item(false)} onClick={pick(onOpenPomodoro)}>
+                <Timer className="w-4 h-4" /> Таймер
+              </button>
+              <button className={item(false)} onClick={pick(onOpenCommandPalette)}>
+                <Search className="w-4 h-4" />
+                <span className="flex-1">Поиск</span>
+                <kbd className="hidden sm:inline text-[10px] font-mono opacity-60">Ctrl+K</kbd>
+              </button>
+              <div className="my-1.5 border-t border-[var(--border-subtle)]" />
+              <button className={item(currentView === 'profile')} onClick={pick(() => onSelectView('profile'))}>
+                {profile.avatar ? (
+                  <img src={profile.avatar} alt="" className="w-6 h-6 -m-1 rounded-full object-cover" referrerPolicy="no-referrer" />
+                ) : (
+                  <User className="w-4 h-4" />
+                )}
+                <span className="flex-1 truncate">{profile.name || 'Профиль'}</span>
+                <span className="text-[11px] font-mono opacity-70">{overallPercent}%</span>
+              </button>
+            </motion.nav>
+          )}
+        </AnimatePresence>
       </div>
     </header>
   );
