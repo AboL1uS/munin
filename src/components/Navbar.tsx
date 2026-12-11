@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { CalendarCheck, Layers, Menu, Search, Timer, User, X, ChevronRight } from 'lucide-react';
+import { CalendarCheck, Layers, Menu, Palette, Search, Timer, User, X, ChevronRight } from 'lucide-react';
 import { AppView, LearningTrack, UserProfile } from '../types';
 
 interface NavbarProps {
@@ -51,7 +51,8 @@ export const Navbar: React.FC<NavbarProps> = ({
     currentView === 'schedule' ? 'График'
       : currentView === 'tracks' ? 'Ветки обучения'
         : currentView === 'track_detail' ? activeTrack?.title ?? 'Ветка'
-          : 'Профиль';
+          : currentView === 'theme' ? 'Тема'
+            : 'Профиль';
 
   const item = (active: boolean) =>
     `w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-sm text-left transition-colors ${
@@ -106,6 +107,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <kbd className="hidden sm:inline text-[10px] font-mono opacity-60">Ctrl+K</kbd>
               </button>
               <div className="my-1.5 border-t border-[var(--border-subtle)]" />
+              <button className={item(currentView === 'theme')} onClick={pick(() => onSelectView('theme'))}>
+                <Palette className="w-4 h-4" /> Тема
+              </button>
               <button className={item(currentView === 'profile')} onClick={pick(() => onSelectView('profile'))}>
                 {profile.avatar ? (
                   <img src={profile.avatar} alt="" className="w-6 h-6 -m-1 rounded-full object-cover" referrerPolicy="no-referrer" />
