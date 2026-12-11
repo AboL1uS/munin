@@ -22,8 +22,20 @@ function log(...parts) {
 }
 process.on('uncaughtException', (err) => log('uncaught', err && err.stack));
 
-// --- Копии данных: «Документы/Munin», по 7 последних каждого вида ---
-const backupDir = () => path.join(app.getPath('documents'), 'Munin');
+// --- Копии данных: по умолчанию «Документы/Munin», папку можно сменить. По 7 последних каждого вида ---
+const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
+function readSettings() {
+  try {
+    return JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) || {};
+  } catch {
+    return {};
+  }
+}
+const defaultDir = () => path.join(app.getPath('documents'), 'Munin');
+const backupDir = () => {
+  const dir = readSettings().dataDir;
+  return typeof dir === 'string' && dir ? dir : defaultDir();
+};
 const KEEP = 7;
 ipcMain.handle('munin:save-backup', (_event, json, kind) => {
   if (typeof json !== 'string' || !['daily', 'before-import', 'before-reset', 'before-file'].includes(kind)) return null;
@@ -77,13 +89,18 @@ ipcMain.on('munin:write-plan-file', (_event, json) => {
     fs.writeFileSync(planFile() + '.tmp', json);
     fs.renameSync(planFile() + '.tmp', planFile());
     lastPlanJson = json;
+    lastSentPlan = null;
   } catch (err) {
     log('plan file write failed', err && err.stack);
   }
 });
+let watchedPlan = null;
+let lastSentPlan = null;
 function watchPlanFile() {
+  if (watchedPlan) fs.unwatchFile(watchedPlan);
+  watchedPlan = planFile();
   // Опрос раз в 2 секунды надёжнее fs.watch, когда файл заменяют целиком
-  fs.watchFile(planFile(), { interval: 2000 }, () => {
+  fs.watchFile(watchedPlan, { interval: 2000 }, () => {
     clearTimeout(planTimer);
     planTimer = setTimeout(() => {
       let json;
@@ -92,11 +109,61 @@ function watchPlanFile() {
       } catch {
         return;
       }
-      if (json === lastPlanJson || !win || win.isDestroyed()) return;
+      if (json === lastPlanJson || json === lastSentPlan || !win || win.isDestroyed()) return;
+      lastSentPlan = json;
       win.webContents.send('munin:plan-file', json);
     }, 500);
   });
 }
+
+// Смена папки для копий и plan.json
+ipcMain.handle('munin:get-data-dir', () => backupDir());
+ipcMain.handle('munin:choose-data-dir', async (_event, reset) => {
+  let dir = defaultDir();
+  if (!reset) {
+    const res = await dialog.showOpenDialog(win, {
+      title: 'Папка для копий и плана Munin',
+      defaultPath: backupDir(),
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (res.canceled || !res.filePaths[0]) return null;
+    dir = res.filePaths[0];
+  }
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    const probe = path.join(dir, '.munin-test');
+    fs.writeFileSync(probe, '');
+    fs.unlinkSync(probe);
+  } catch (err) {
+    log('data dir not writable', dir, err && err.stack);
+    return { error: 'В эту папку нельзя записывать. Выбери другую.' };
+  }
+  const oldPlan = planFile();
+  const settings = readSettings();
+  if (reset) delete settings.dataDir;
+  else settings.dataDir = dir;
+  fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2));
+  // В новой папке уже есть план (например, с другого компьютера): Munin его подхватит.
+  // Нет плана: переносим текущий.
+  let existing = null;
+  try {
+    existing = fs.readFileSync(planFile(), 'utf8');
+  } catch {
+    // нет файла
+  }
+  if (existing === null && lastPlanJson !== null) {
+    try {
+      fs.writeFileSync(planFile(), lastPlanJson);
+    } catch (err) {
+      log('plan copy failed', err && err.stack);
+    }
+  }
+  if (oldPlan !== planFile()) watchPlanFile();
+  if (existing !== null && existing !== lastPlanJson && win && !win.isDestroyed()) {
+    win.webContents.send('munin:plan-file', existing);
+  }
+  return { dir: backupDir() };
+});
 
 // --- Обновления из GitHub Releases ---
 // Windows (установщик): скачивается само, потом «Перезапустить и обновить».

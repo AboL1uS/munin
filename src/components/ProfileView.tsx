@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { LearningTrack, UserProfile, ActivityMap } from '../types';
 import { ScheduleState } from '../utils/schedule';
 import { ResultsPanel } from './ResultsPanel';
@@ -44,6 +44,20 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [role, setRole] = useState(profile.role);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
+  const [dataDir, setDataDir] = useState<string | null>(null);
+  useEffect(() => {
+    void window.munin?.getDataDir?.().then(setDataDir);
+  }, []);
+  const handleChooseDir = async () => {
+    const res = await window.munin?.chooseDataDir?.();
+    if (!res) return;
+    if ('error' in res) {
+      void showMessage(res.error);
+      return;
+    }
+    setDataDir(res.dir);
+    void showMessage(`Готово: копии и plan.json теперь в папке ${res.dir}. Старые копии остались в прежней папке.`);
+  };
 
   // Photo upload handler with client-side thumbnail resizing
   const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -416,9 +430,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
       {/* Версия, копии и сброс */}
       <div className="flex items-center justify-between flex-wrap gap-2 px-2 text-[11px] text-[var(--text-muted)]">
-        <span>
+        <span className="break-all">
           Munin {__APP_VERSION__}
-          {window.munin?.openBackups && ' · копия за каждый день сама сохраняется в «Документы/Munin»'}
+          {dataDir && <> · копии и plan.json: {dataDir}</>}
         </span>
         <div className="flex items-center gap-3">
           <button onClick={() => importInputRef.current?.click()} className="hover:text-[var(--text-main)] underline">
@@ -427,7 +441,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <input ref={importInputRef} type="file" accept=".json,application/json" onChange={handleImportFile} className="hidden" />
           {window.munin?.openBackups && (
             <button onClick={() => window.munin?.openBackups?.()} className="hover:text-[var(--text-main)] underline">
-              Папка с копиями
+              Открыть папку
+            </button>
+          )}
+          {window.munin?.chooseDataDir && (
+            <button onClick={() => void handleChooseDir()} className="hover:text-[var(--text-main)] underline">
+              Сменить папку
             </button>
           )}
           <button
