@@ -127,6 +127,17 @@
   --heat-0: rgb(var(--glass-line) / 0.08);
 }
 
+/* На светлых местах обоев серый текст тёмных схем терялся: делаем его светлее */
+[data-wallpaper][data-theme="dark"] {
+  --text-muted: #c2c2c2;
+  --text-subtle: #9a9a9a;
+}
+
+[data-wallpaper][data-theme="navy"] {
+  --text-muted: #bccbe0;
+  --text-subtle: #8aa0bf;
+}
+
 /* Текст прямо на обоях (вне блоков) читается лучше с лёгкой тенью */
 [data-wallpaper] main {
   text-shadow: 0 1px 4px rgb(var(--glass) / 0.85);
