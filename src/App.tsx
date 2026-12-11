@@ -51,6 +51,20 @@ import { AddTrackModal } from './components/AddTrackModal';
 import { ResetConfirmModal } from './components/ResetConfirmModal';
 import { CommandPalette } from './components/CommandPalette';
 import { PomodoroWidget } from './components/PomodoroWidget';
+import { ThemeView } from './components/ThemeView';
+import { WallpaperLayer } from './components/WallpaperLayer';
+import {
+  accentVars,
+  deleteCustomWallpaper,
+  findTemplate,
+  loadCustomWallpaper,
+  loadWallpaper,
+  saveCustomWallpaper,
+  saveWallpaper,
+  templateVideo,
+  wallpaperKind,
+  WallpaperSettings,
+} from './utils/wallpaper';
 import { askConfirm, DialogHost, showMessage } from './components/Dialog';
 
 const TRACKS_STORAGE_KEY = 'study_tracker_tracks_v2';
@@ -102,6 +116,106 @@ export default function App() {
       console.error('Error saving theme:', e);
     }
   }, [currentTheme]);
+
+  // 1a. Обои и акцентный цвет (вкладка «Тема»)
+  const [wallpaper, setWallpaper] = useState<WallpaperSettings>(() => loadWallpaper());
+  const [customUrl, setCustomUrl] = useState<string | null>(null);
+  const [autoAccent, setAutoAccent] = useState<string | null>(null);
+  const updateWallpaper = (patch: Partial<WallpaperSettings>) => setWallpaper((w) => ({ ...w, ...patch }));
+
+  useEffect(() => saveWallpaper(wallpaper), [wallpaper]);
+
+  // Свой файл лежит в IndexedDB, для показа делаем из него адрес
+  useEffect(() => {
+    let url: string | null = null;
+    void loadCustomWallpaper()
+      .then((blob) => {
+        if (!blob) return;
+        url = URL.createObjectURL(blob);
+        setCustomUrl(url);
+      })
+      .catch((e) => console.error('Не прочитались свои обои:', e));
+    return () => {
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, []);
+
+  const template = findTemplate(wallpaper.templateId);
+  const wallpaperSrc =
+    wallpaper.source === 'template' && template
+      ? templateVideo(template.id)
+      : wallpaper.source === 'custom' && customUrl
+        ? customUrl
+        : null;
+  const wallpaperMediaKind = wallpaper.source === 'template' ? 'video' : wallpaper.customKind;
+
+  // Цвет из обоев ищем заново при смене обоев
+  useEffect(() => setAutoAccent(null), [wallpaperSrc]);
+
+  const accent =
+    wallpaper.accentMode === 'custom'
+      ? wallpaper.customAccent
+      : wallpaper.accentMode === 'template' && wallpaper.source === 'template'
+        ? template?.accent ?? null
+        : wallpaper.accentMode === 'auto' && wallpaperSrc
+          ? autoAccent
+          : null;
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const vars = accent ? accentVars(accent) : null;
+    ['--accent', '--accent-hover', '--accent-text'].forEach((k) => root.style.removeProperty(k));
+    if (vars) Object.entries(vars).forEach(([k, v]) => root.style.setProperty(k, v));
+  }, [accent]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (wallpaperSrc) {
+      root.setAttribute('data-wallpaper', '');
+      root.style.setProperty('--glass-a', String(wallpaper.glass / 100));
+      root.style.setProperty('--glass-blur', `${wallpaper.blur}px`);
+    } else {
+      root.removeAttribute('data-wallpaper');
+    }
+  }, [wallpaperSrc, wallpaper.glass, wallpaper.blur]);
+
+  const handlePickWallpaper = async (file: File) => {
+    const kind = wallpaperKind(file);
+    if (!kind) {
+      void showMessage('Этот файл не подходит. Нужна картинка (JPG, PNG, WebP), гифка или видео (MP4, WebM).');
+      return;
+    }
+    if (file.size > 300 * 1024 * 1024) {
+      void showMessage('Файл больше 300 МБ, это слишком тяжело для фона. Попробуй файл поменьше.');
+      return;
+    }
+    try {
+      await saveCustomWallpaper(file);
+    } catch (e) {
+      console.error(e);
+      void showMessage('Не получилось сохранить файл. Возможно, на диске мало места.');
+      return;
+    }
+    setCustomUrl((old) => {
+      if (old) URL.revokeObjectURL(old);
+      return URL.createObjectURL(file);
+    });
+    updateWallpaper({ source: 'custom', customKind: kind, customName: file.name, accentMode: 'auto' });
+  };
+
+  const handleRemoveCustomWallpaper = async () => {
+    await deleteCustomWallpaper().catch(() => {});
+    setCustomUrl((old) => {
+      if (old) URL.revokeObjectURL(old);
+      return null;
+    });
+    setWallpaper((w) => ({
+      ...w,
+      source: w.source === 'custom' ? 'none' : w.source,
+      customName: '',
+      accentMode: w.source === 'custom' && w.accentMode === 'auto' ? 'theme' : w.accentMode,
+    }));
+  };
 
   // 2. Activity / Streak log
   const [activity, setActivity] = useState<ActivityMap>(() => loadActivityLog());
@@ -760,6 +874,7 @@ export default function App() {
         version: 4,
         exportedAt: new Date().toISOString(),
         theme: currentTheme,
+        wallpaper,
         activity,
         profile,
         tracks,
@@ -866,6 +981,10 @@ export default function App() {
     if (data.theme && ['dark', 'light', 'rose', 'navy', 'beige'].includes(data.theme)) {
       setCurrentTheme(data.theme);
     }
+    if (data.wallpaper && typeof data.wallpaper === 'object') {
+      // Свой файл в копию не попадает: если его здесь нет, обои выключатся сами
+      setWallpaper({ ...loadWallpaper(), ...data.wallpaper });
+    }
     if (data.activity) {
       const imported = stripSampleActivity(data.activity);
       const merged = isFull ? imported : { ...activity, ...imported };
@@ -879,6 +998,17 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[var(--bg-main)] text-[var(--text-main)] font-sans flex flex-col selection:bg-[var(--accent)] selection:text-[var(--accent-text)] transition-colors">
+      {wallpaperSrc && (
+        <WallpaperLayer
+          src={wallpaperSrc}
+          kind={wallpaperMediaKind}
+          dim={wallpaper.dim}
+          still={wallpaper.still}
+          wantAccent={wallpaper.accentMode === 'auto'}
+          onAccent={setAutoAccent}
+        />
+      )}
+
       {/* Universal Clean Navbar */}
       <Navbar
         currentView={currentView}
@@ -1045,6 +1175,19 @@ export default function App() {
               </div>
             </footer>
           </div>
+        )}
+
+        {currentView === 'theme' && (
+          <ThemeView
+            currentTheme={currentTheme}
+            onSetTheme={setCurrentTheme}
+            wallpaper={wallpaper}
+            onChange={updateWallpaper}
+            customUrl={customUrl}
+            onPickFile={(f) => void handlePickWallpaper(f)}
+            onRemoveCustom={() => void handleRemoveCustomWallpaper()}
+            autoAccent={autoAccent}
+          />
         )}
 
         {/* VIEW 3: Student Profile */}

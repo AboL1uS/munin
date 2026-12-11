@@ -1,5 +1,6 @@
 import { formatDateKey } from './activity';
 import { addDays, blocksFor, ScheduleBlock, ScheduleState, startOf } from './schedule';
+import { loadFile, saveFile } from './fileStore';
 
 export type BuiltinSound = 'classic' | 'bells' | 'soft' | 'siren';
 /** system — мелодия будильника из телефона (только Android) */
@@ -59,23 +60,8 @@ export function nextAlarm(s: ScheduleState, now: Date): { at: Date; block: Sched
 }
 
 // --- Свой файл хранится в IndexedDB: в localStorage музыка не помещается ---
-const withStore = <T,>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest<T>) =>
-  new Promise<T>((resolve, reject) => {
-    const open = indexedDB.open('munin', 1);
-    open.onupgradeneeded = () => open.result.createObjectStore('files');
-    open.onerror = () => reject(open.error);
-    open.onsuccess = () => {
-      const tx = open.result.transaction('files', mode);
-      const request = run(tx.objectStore('files'));
-      tx.oncomplete = () => {
-        open.result.close();
-        resolve(request.result);
-      };
-      tx.onerror = () => reject(tx.error);
-    };
-  });
-export const saveCustomSound = (file: Blob) => withStore('readwrite', (s) => s.put(file, 'alarm'));
-const loadCustomSound = () => withStore<Blob | undefined>('readonly', (s) => s.get('alarm'));
+export const saveCustomSound = (file: Blob) => saveFile('alarm', file);
+const loadCustomSound = () => loadFile('alarm');
 
 /** [начало, частота, длительность] в секундах, рисунок повторяется каждые period */
 const PATTERNS: Record<BuiltinSound, { wave: OscillatorType; period: number; notes: number[][] }> = {

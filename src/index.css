@@ -1,6 +1,8 @@
 @import "tailwindcss";
 
 :root, [data-theme="dark"] {
+  --glass: 10 11 14;
+  --glass-line: 255 255 255;
   --bg-main: #050505;
   --bg-nav: rgba(8, 8, 8, 0.9);
   --bg-card: #0a0a0a;
@@ -22,6 +24,8 @@
 }
 
 [data-theme="light"] {
+  --glass: 255 255 255;
+  --glass-line: 0 0 0;
   --bg-main: #f8f9fa;
   --bg-nav: rgba(255, 255, 255, 0.92);
   --bg-card: #ffffff;
@@ -43,6 +47,8 @@
 }
 
 [data-theme="rose"] {
+  --glass: 255 247 249;
+  --glass-line: 80 20 40;
   --bg-main: #fcf4f5;
   --bg-nav: rgba(252, 244, 245, 0.94);
   --bg-card: #ffffff;
@@ -64,6 +70,8 @@
 }
 
 [data-theme="navy"] {
+  --glass: 6 16 32;
+  --glass-line: 180 210 255;
   --bg-main: #060e1a;
   --bg-nav: rgba(8, 18, 32, 0.94);
   --bg-card: #0c182c;
@@ -85,6 +93,8 @@
 }
 
 [data-theme="beige"] {
+  --glass: 253 249 242;
+  --glass-line: 70 50 30;
   --bg-main: #fbf7f0;
   --bg-nav: rgba(251, 247, 240, 0.94);
   --bg-card: #ffffff;
@@ -103,6 +113,44 @@
   --heat-2: #bca076;
   --heat-3: #96744a;
   --heat-4: #6d4d29;
+}
+
+/* Обои: фон на весь экран, блоки полупрозрачные с размытием (вкладка «Тема») */
+[data-wallpaper] {
+  --bg-main: transparent;
+  --bg-nav: rgb(var(--glass) / calc(var(--glass-a) * 0.85));
+  --bg-card: rgb(var(--glass) / var(--glass-a));
+  --bg-card-hover: rgb(var(--glass) / min(calc(var(--glass-a) + 0.12), 0.95));
+  --bg-subtle: rgb(var(--glass-line) / 0.07);
+  --border-subtle: rgb(var(--glass-line) / 0.08);
+  --border-card: rgb(var(--glass-line) / 0.12);
+  --heat-0: rgb(var(--glass-line) / 0.08);
+}
+
+/* На светлых местах обоев серый текст тёмных схем терялся: делаем его светлее */
+[data-wallpaper][data-theme="dark"] {
+  --text-muted: #c2c2c2;
+  --text-subtle: #9a9a9a;
+}
+
+[data-wallpaper][data-theme="navy"] {
+  --text-muted: #bccbe0;
+  --text-subtle: #8aa0bf;
+}
+
+/* Текст прямо на обоях (вне блоков) читается лучше с лёгкой тенью */
+[data-wallpaper] main {
+  text-shadow: 0 1px 4px rgb(var(--glass) / 0.85);
+}
+
+[data-wallpaper] body {
+  background-color: rgb(var(--glass));
+}
+
+[data-wallpaper] [class*="bg-[var(--bg-card)]"],
+[data-wallpaper] [class*="bg-[var(--bg-nav)]"] {
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
 }
 
 body {
