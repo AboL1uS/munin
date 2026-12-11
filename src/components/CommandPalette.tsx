@@ -91,6 +91,16 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         },
       },
       {
+        id: 'action-theme-tab',
+        type: 'action',
+        title: 'Тема и обои',
+        subtitle: 'Свои обои, шаблоны, акцентный цвет',
+        action: () => {
+          onClose();
+          onSelectView('theme');
+        },
+      },
+      {
         id: 'action-tracks',
         type: 'action',
         title: 'Все ветки обучения (Главная)',

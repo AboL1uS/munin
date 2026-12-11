@@ -29,7 +29,7 @@ export interface UserProfile {
   joinedAt: number;
 }
 
-export type AppView = 'schedule' | 'tracks' | 'track_detail' | 'profile';
+export type AppView = 'schedule' | 'tracks' | 'track_detail' | 'theme' | 'profile';
 
 export type FilterType = 'all' | 'in_progress' | 'completed';
 
