@@ -188,7 +188,7 @@ export const ThemeView: React.FC<ThemeViewProps> = ({
           )}
           {template && (
             <button className={`${chip(wallpaper.accentMode === 'template')} inline-flex items-center gap-2`} onClick={() => setAccent('template')}>
-              <span className="w-3 h-3 rounded-full" style={{ backgroundColor: template.accent }} />
+              <span className="w-3 h-3 rounded-full ring-2 ring-white/70" style={{ backgroundColor: template.accent }} />
               Из шаблона
             </button>
           )}
