@@ -11,7 +11,9 @@ export interface WallpaperTemplate {
 /** Видео лежат в public/wallpapers: <id>.webm и превью <id>.jpg */
 export const WALLPAPER_TEMPLATES: WallpaperTemplate[] = [
   { id: 'angel', name: 'Ангел', accent: '#3b82f6' },
+  { id: 'maple', name: 'Красный клён', accent: '#dc2626' },
   { id: 'rain', name: 'Ливень', accent: '#ef4444' },
+  { id: 'field', name: 'Буря в поле', accent: '#eab308' },
   { id: 'blackhole', name: 'Чёрная дыра', accent: '#f59e0b' },
   { id: 'winter', name: 'Зимний костёр', accent: '#f97316' },
 ];
