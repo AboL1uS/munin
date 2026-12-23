@@ -35,6 +35,41 @@ jobs:
       # Chrome уже есть на машине GitHub
       - run: npm run test:e2e
 
+  sync:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 15
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      # Та же версия, что на Render (render.yaml)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - run: npm ci
+        working-directory: server
+      - run: npm run lint
+        working-directory: server
+      - run: npm test
+        working-directory: server
+      - run: npm run build
+      # Несколько устройств с настоящим сервером и базой
+      - run: npm run test:sync
+
   desktop:
     strategy:
       fail-fast: false

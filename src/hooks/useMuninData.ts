@@ -46,7 +46,9 @@ export function useMuninData(now: Date) {
     if (data.alarm) alarm.update(() => data.alarm!);
   };
 
-  return { schedule, tracks, profile, focus, alarm, markDone, snapshot, restore };
+  const isSaved = () => [schedule, tracks, profile, focus].every((store) => store.isSaved());
+
+  return { schedule, tracks, profile, focus, alarm, markDone, snapshot, restore, isSaved };
 }
 
 export type Data = ReturnType<typeof useMuninData>;

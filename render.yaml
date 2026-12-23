@@ -1,0 +1,19 @@
+# Сервер синхронизации на Render: New → Blueprint → этот репозиторий. Подробно: server/README.md
+services:
+  - type: web
+    name: munin-sync
+    runtime: node
+    plan: free
+    region: frankfurt
+    rootDir: server
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: '24'
+      # Эти два значения Render спросит сам. В репозиторий их писать нельзя, он открытый.
+      - key: DATABASE_URL
+        sync: false
+      - key: INVITE_CODE
+        sync: false

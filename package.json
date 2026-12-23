@@ -16,6 +16,7 @@
     "android:open": "cap open android",
     "test": "vitest run",
     "test:e2e": "node --test tests/e2e/web.test.mjs tests/e2e/android.test.mjs",
+    "test:sync": "node --test tests/e2e/sync.test.mjs",
     "test:electron": "node --test tests/e2e/electron.test.mjs"
   },
   "build": {

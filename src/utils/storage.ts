@@ -18,6 +18,7 @@ export const STORAGE_KEYS = {
   wallpaper: 'munin_wallpaper_v1',
   welcome: 'munin_welcome',
   lastBackup: 'munin_last_backup',
+  sync: 'munin_sync_v1',
 } as const;
 
 /** Сюда откладываем запись, которую не удалось прочитать целиком */
@@ -32,6 +33,8 @@ export interface StorageProblem {
 const problems: StorageProblem[] = [];
 /** Проблемы, найденные при запуске: приложение показывает их один раз */
 export const takeStorageProblems = () => problems.splice(0);
+/** Нет ли среди этих записей пропавших или испорченных. Спрашивать до первой записи в хранилище. */
+export const isDamaged = (keys: string[]) => keys.some((key) => readText(key) === null || problems.some((p) => p.key === key));
 
 let onWriteError: (() => void) | null = null;
 export const setWriteErrorHandler = (fn: (() => void) | null) => {

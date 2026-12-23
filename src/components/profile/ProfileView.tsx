@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Camera, Pencil, Trash2 } from 'lucide-react';
+import { Sync } from '../../hooks/useSync';
 import { DayCounts, LearningTrack, UserProfile } from '../../types';
 import { resizeAvatar } from '../../utils/image';
 import { isAndroidApp } from '../../utils/nativeAlarm';
 import { DEFAULT_PROFILE } from '../../utils/parse';
 import { ScheduleState } from '../../utils/schedule';
+import { SyncCard } from '../sync/SyncCard';
 import { Button } from '../ui/Button';
 import { Field, inputClass } from '../ui/controls';
 import { showMessage } from '../ui/Dialog';
@@ -18,6 +20,7 @@ interface Props {
   schedule: ScheduleState;
   focus: DayCounts;
   now: Date;
+  sync: Sync;
   onUpdateProfile: (updated: Partial<UserProfile>) => void;
   onOpenDay: (dateKey: string) => void;
   onExport: () => void;
@@ -49,7 +52,7 @@ const EditProfile: React.FC<{ profile: UserProfile; onSave: (p: Partial<UserProf
 };
 
 export const ProfileView: React.FC<Props> = ({
-  profile, tracks, schedule, focus, now, onUpdateProfile, onOpenDay, onExport, onImport, onReset,
+  profile, tracks, schedule, focus, now, sync, onUpdateProfile, onOpenDay, onExport, onImport, onReset,
 }) => {
   const [editing, setEditing] = useState(false);
   const photoInput = useRef<HTMLInputElement>(null);
@@ -116,6 +119,8 @@ export const ProfileView: React.FC<Props> = ({
       </div>
 
       <ResultsPanel schedule={schedule} tracks={tracks} focus={focus} now={now} onOpenDay={onOpenDay} />
+
+      <SyncCard sync={sync} now={now} />
 
       <footer className="px-2 text-sm text-muted on-wallpaper">
         <p className="[overflow-wrap:anywhere]">

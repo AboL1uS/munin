@@ -22,5 +22,6 @@ contextBridge.exposeInMainWorld('munin', {
   readPlanFile: () => ipcRenderer.invoke('munin:read-plan-file'),
   writePlanFile: (json, force) => ipcRenderer.send('munin:write-plan-file', json, force),
   keepBrokenPlan: (json) => ipcRenderer.invoke('munin:keep-broken-plan', json),
+  getDeviceName: () => ipcRenderer.invoke('munin:get-device-name'),
   onPlanFile: listen('munin:plan-file'),
 });

@@ -1,0 +1,27 @@
+{
+  "name": "munin-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Сервер синхронизации Munin: Node.js, Express, PostgreSQL",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node src/index.ts",
+    "dev": "node --watch --env-file=.env src/index.ts",
+    "password": "node src/setPassword.ts",
+    "lint": "tsc",
+    "test": "node --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^22.20.0",
+    "@types/pg": "^8.23.1",
+    "typescript": "~5.8.2"
+  }
+}

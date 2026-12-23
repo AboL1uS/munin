@@ -23,6 +23,8 @@ interface MuninBridge {
   writePlanFile: (json: string, force?: boolean) => void;
   /** Откладывает файл с ошибкой рядом, чтобы правки не пропали */
   keepBrokenPlan: (json: string) => Promise<string | null>;
+  /** Имя компьютера в сети */
+  getDeviceName: () => Promise<string>;
   onPlanFile: (cb: (json: string) => void) => () => void;
 }
 

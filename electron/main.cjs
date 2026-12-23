@@ -1,4 +1,5 @@
 const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, powerSaveBlocker, screen, session, shell } = require('electron');
+const os = require('os');
 const path = require('path');
 const { isWritable, PlanFile, saveBackup } = require('./files.cjs');
 const { log, logFile, saveSettings, settings } = require('./store.cjs');
@@ -51,6 +52,7 @@ ipcMain.handle('munin:read-plan-file', guarded('plan read', () => plan.read()));
 ipcMain.on('munin:write-plan-file', guarded('plan write', (json, force) => plan.write(json, Boolean(force))));
 ipcMain.handle('munin:keep-broken-plan', guarded('broken plan', (json) => plan.keepBroken(json)));
 ipcMain.handle('munin:get-data-dir', () => dataDir());
+ipcMain.handle('munin:get-device-name', () => os.hostname());
 ipcMain.handle('munin:choose-data-dir', async () => {
   const res = await dialog.showOpenDialog(win, {
     title: 'Папка для копий и плана Munin',

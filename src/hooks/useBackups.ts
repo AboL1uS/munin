@@ -34,6 +34,11 @@ export function useBackups({ snapshot, restore, today, ready }: Options) {
     return askConfirm('Копия текущих данных не сохранилась. Если продолжить, вернуть их будет нельзя.', 'Всё равно продолжить', true);
   }, []);
 
+  /** Копия без вопросов. В браузере её некуда положить молча, поэтому там пропускаем. */
+  const quiet = useCallback(async (kind: BackupKind) => {
+    if (window.munin || isAndroidApp) await saveBackup(serializeBackup(take.current()), kind);
+  }, []);
+
   const exportFile = useCallback(async () => {
     try {
       await exportBackup(serializeBackup(take.current()));
@@ -43,8 +48,8 @@ export function useBackups({ snapshot, restore, today, ready }: Options) {
     }
   }, []);
 
-  /** Восстановление из файла. true, если данные заменились. */
-  const importFile = async (file: File): Promise<boolean> => {
+  /** Восстановление из файла. true, если данные заменились. synced: включена синхронизация. */
+  const importFile = async (file: File, synced: boolean): Promise<boolean> => {
     let text: string;
     try {
       text = await file.text();
@@ -64,7 +69,8 @@ export function useBackups({ snapshot, restore, today, ready }: Options) {
       ? `В копии ${tracks} и ${count(data.schedule.blocks.length, 'дело', 'дела', 'дел')} в графике. Они заменят то, что есть сейчас.`
       : `Это старая копия без графика: в ней ${tracks}. Они добавятся к тому, что есть.`;
     const skipped = issues.length ? `\n\nЧасть файла испорчена и не восстановится: ${issues.slice(0, 3).join('; ')}.` : '';
-    if (!(await askConfirm(what + skipped, 'Восстановить'))) return false;
+    const everywhere = synced ? ' То же самое произойдёт на других твоих устройствах.' : '';
+    if (!(await askConfirm(what + everywhere + skipped, 'Восстановить'))) return false;
     if (ready && !(await guard('before-import'))) return false;
     restore(
       data.schedule
@@ -75,15 +81,18 @@ export function useBackups({ snapshot, restore, today, ready }: Options) {
     return true;
   };
 
-  /** Полный сброс: копия, чистое хранилище и знакомство заново */
-  const reset = async () => {
-    const text = 'Удалится всё: график, ветки, профиль, будильник и свои обои. Munin начнёт с чистого листа, а копия текущих данных сохранится.';
+  /** Полный сброс: копия, чистое хранилище и знакомство заново. signOut есть, если включена синхронизация. */
+  const reset = async (signOut?: () => Promise<void>) => {
+    const text = `Удалится всё: график, ветки, профиль, будильник и свои обои. Munin начнёт с чистого листа, а копия текущих данных сохранится.${
+      signOut ? '\n\nСинхронизация здесь выключится. В облаке и на других устройствах данные останутся.' : ''}`;
     if (!(await askConfirm(text, 'Сбросить всё', true)) || !(await guard('before-reset'))) return;
+    // Без связи выйти не получится, но сбросу это не мешает
+    if (signOut) await Promise.race([signOut(), new Promise((r) => setTimeout(r, 3000))]);
     await clearFiles().catch((e) => console.error('Свои файлы не удалились:', e));
     localStorage.clear();
     writeText(STORAGE_KEYS.welcome, 'pending');
     window.location.reload();
   };
 
-  return { guard, exportFile, importFile, reset };
+  return { guard, quiet, exportFile, importFile, reset };
 }

@@ -56,3 +56,13 @@ export function formatMinutes(total: number): string {
 
 export const longDate = (d: Date) =>
   d.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
+
+/** «только что», «в 14:20», «вчера в 14:20», «21 декабря» */
+export function formatMoment(at: number, now: Date): string {
+  if (now.getTime() - at < 60_000) return 'только что';
+  const date = new Date(at);
+  const key = formatDateKey(date);
+  if (key === formatDateKey(now)) return `в ${clockOf(date)}`;
+  if (key === formatDateKey(addDays(now, -1))) return `вчера в ${clockOf(date)}`;
+  return longDate(date);
+}

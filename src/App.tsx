@@ -24,6 +24,7 @@ import { useBackups } from './hooks/useBackups';
 import { useMuninData } from './hooks/useMuninData';
 import { useNow } from './hooks/useNow';
 import { usePlanFile } from './hooks/usePlanFile';
+import { useSync } from './hooks/useSync';
 import { useTimer } from './hooks/useTimer';
 import { useTrackActions } from './hooks/useTrackActions';
 import { MuninData } from './utils/backup';
@@ -51,6 +52,7 @@ const TITLES: Record<AppView, string> = {
 const PROBLEM_NAMES: Record<string, string> = {
   [STORAGE_KEYS.schedule]: 'график', [STORAGE_KEYS.tracks]: 'ветки обучения', [STORAGE_KEYS.profile]: 'профиль',
   [STORAGE_KEYS.alarm]: 'настройки будильника', [STORAGE_KEYS.focus]: 'минуты фокуса', [STORAGE_KEYS.wallpaper]: 'обои',
+  [STORAGE_KEYS.sync]: 'вход в синхронизацию',
 };
 
 export default function App() {
@@ -70,7 +72,7 @@ export default function App() {
   const [timerOpen, setTimerOpen] = useState(false);
   const [trackForm, setTrackForm] = useState<'new' | LearningTrack | null>(null);
 
-  // --- Копии и plan.json ---
+  // --- Копии, синхронизация и plan.json ---
   const snapshot = (): MuninData => ({ ...data.snapshot(), theme: look.theme, wallpaper: look.wallpaper });
   const restore = (from: Partial<MuninData>) => {
     data.restore(from);
@@ -78,6 +80,8 @@ export default function App() {
     if (from.wallpaper) look.patch(from.wallpaper);
   };
   const backups = useBackups({ snapshot, restore, today: formatDateKey(now), ready: !welcome });
+  const sync = useSync(data, backups);
+  const synced = sync.phase !== 'off';
   const writePlan = usePlanFile(data, !welcome, backups.guard);
 
   // --- Таймер и будильник ---
@@ -161,6 +165,11 @@ export default function App() {
     // Старый plan.json после сброса не нужен: его заменит новый план
     writePlan(true);
   };
+  /** Вошёл с нового устройства: данные уже пришли. Новый пустой аккаунт: знакомство продолжается. */
+  const onConnected = () => {
+    const { tracks: t, schedule: s } = data.snapshot();
+    if (t.length || s.blocks.length) finishWelcome();
+  };
   const onWelcome = (c: WelcomeChoice) => {
     data.restore({
       profile: { ...DEFAULT_PROFILE, name: c.name || DEFAULT_PROFILE.name, joinedAt: Date.now() },
@@ -175,7 +184,9 @@ export default function App() {
     const names = [...new Set(takeStorageProblems().map((p) => PROBLEM_NAMES[p.key] ?? 'служебные данные'))];
     if (names.length) {
       void showMessage(
-        `Часть данных оказалась испорчена: ${names.join(', ')}. Munin пропустил то, что не прочиталось, остальное на месте.\n\nЕсли чего-то не хватает, открой профиль и нажми «Восстановить из файла».`
+        `Часть данных оказалась испорчена: ${names.join(', ')}. ${sync.recovered
+          ? 'Munin взял их из последней сверки с облаком.'
+          : 'Munin пропустил то, что не прочиталось, остальное на месте.\n\nЕсли чего-то не хватает, открой профиль и нажми «Восстановить из файла».'}`
       );
     }
     let warnedAt = 0;
@@ -254,9 +265,10 @@ export default function App() {
         )}
         {shownView === 'theme' && <ThemeView look={look} />}
         {shownView === 'profile' && (
-          <ProfileView profile={profile.value} tracks={tracks.value} schedule={schedule.value} focus={focus.value} now={now}
+          <ProfileView profile={profile.value} tracks={tracks.value} schedule={schedule.value} focus={focus.value} now={now} sync={sync}
             onUpdateProfile={(p) => profile.update((old) => ({ ...old, ...p }))} onOpenDay={openDay}
-            onExport={() => void backups.exportFile()} onImport={(f) => void backups.importFile(f)} onReset={() => void backups.reset()} />
+            onExport={() => void backups.exportFile()} onImport={(f) => void backups.importFile(f, synced)}
+            onReset={() => void backups.reset(synced ? sync.disconnect : undefined)} />
         )}
       </main>
 
@@ -275,7 +287,10 @@ export default function App() {
         <AlarmRinging key={alarmClock.ringing.id} title={alarmClock.ringing.title} now={now} settings={alarm.value}
           onStop={alarmClock.stop} onSnooze={alarmClock.later} />
       )}
-      {welcome && <WelcomeModal onDone={onWelcome} onRestore={(f) => void backups.importFile(f).then((ok) => ok && finishWelcome())} />}
+      {welcome && (
+        <WelcomeModal onDone={onWelcome} onRestore={(f) => void backups.importFile(f, synced).then((ok) => ok && finishWelcome())}
+          sync={sync} onConnected={onConnected} />
+      )}
       <ToastHost />
       <DialogHost />
     </div>
