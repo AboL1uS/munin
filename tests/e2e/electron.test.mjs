@@ -45,8 +45,11 @@ before(async () => {
   await launch();
 });
 after(async () => {
+  const exited = new Promise((r) => (app ? app.process().once('exit', r) : r()));
   await app?.evaluate(({ app: a }) => a.exit(0)).catch(() => {});
-  rmSync(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  await exited;
+  // Windows отпускает файлы не сразу после выхода программы
+  rmSync(userData, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
 });
 
 test('знакомство, plan.json и копия за сегодня', async () => {
