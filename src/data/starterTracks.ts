@@ -51,15 +51,3 @@ export const createStarterTracks = (): LearningTrack[] => [
     ]],
   ]),
 ];
-
-/** Для старых данных без флага: добавляет недостающие примеры веток, убирает нетронутую старую ветку. */
-export const mergeStarterTracks = (tracks: LearningTrack[]): LearningTrack[] => [
-  ...dropOldStarter(tracks),
-  ...createStarterTracks().filter((s) => !tracks.some((t) => t.id === s.id)),
-];
-
-const dropOldStarter = (tracks: LearningTrack[]) =>
-  tracks.filter(
-    (t) =>
-      t.id !== 'starter-camunda' || t.topics.some((topic) => topic.tasks.some((x) => x.completed))
-  );

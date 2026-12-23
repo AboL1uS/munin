@@ -1,127 +1,92 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { CalendarCheck, Layers, Menu, Palette, Search, Timer, User, X, ChevronRight } from 'lucide-react';
-import { AppView, LearningTrack, UserProfile } from '../types';
+import { CalendarCheck, Layers, Menu, Palette, Search, Timer, User, X } from 'lucide-react';
+import { AppView, UserProfile } from '../types';
+import { IconButton } from './ui/Button';
+import { useLayer } from './ui/layers';
+import { useFocusTrap } from './ui/Modal';
 
-interface NavbarProps {
-  currentView: AppView;
-  onSelectView: (view: AppView) => void;
-  activeTrack: LearningTrack | null;
-  tracksCount: number;
+interface Props {
+  view: AppView;
+  title: string;
   profile: UserProfile;
-  overallPercent: number;
-  onOpenCommandPalette: () => void;
-  onOpenPomodoro: () => void;
+  onSelectView: (view: AppView) => void;
+  onOpenSearch: () => void;
+  onOpenTimer: () => void;
+  /** Справа: идущий таймер */
+  children?: React.ReactNode;
 }
 
-/** Верхняя полоска: только меню и название страницы. Всё остальное спрятано в меню. */
-export const Navbar: React.FC<NavbarProps> = ({
-  currentView,
-  onSelectView,
-  activeTrack,
-  tracksCount,
-  profile,
-  overallPercent,
-  onOpenCommandPalette,
-  onOpenPomodoro,
+const Panel: React.FC<Omit<Props, 'title' | 'children'> & { onClose: () => void }> = ({
+  view, profile, onSelectView, onOpenSearch, onOpenTimer, onClose,
 }) => {
-  const [open, setOpen] = useState(false);
-  const panel = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLElement>(null);
+  useLayer(true, onClose);
+  useFocusTrap(ref);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    const onDown = (e: MouseEvent) => {
-      if (panel.current && !panel.current.contains(e.target as Node)) setOpen(false);
-    };
-    window.addEventListener('keydown', onKey);
-    window.addEventListener('mousedown', onDown);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      window.removeEventListener('mousedown', onDown);
-    };
-  }, [open]);
-
-  const pick = (run: () => void) => () => {
-    setOpen(false);
-    run();
-  };
-
-  const title =
-    currentView === 'schedule' ? 'График'
-      : currentView === 'tracks' ? 'Ветки обучения'
-        : currentView === 'track_detail' ? activeTrack?.title ?? 'Ветка'
-          : currentView === 'theme' ? 'Тема'
-            : 'Профиль';
-
-  const item = (active: boolean) =>
-    `w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-sm text-left transition-colors ${
-      active
-        ? 'bg-[var(--accent)] text-[var(--accent-text)] font-medium'
-        : 'text-[var(--text-main)] hover:bg-[var(--bg-subtle)]'
-    }`;
+  const item = (icon: React.ReactNode, label: string, run: () => void, active = false, hint?: string) => (
+    <button
+      type="button"
+      aria-current={active ? 'page' : undefined}
+      onClick={() => {
+        onClose();
+        run();
+      }}
+      className={`w-full flex items-center gap-3 min-h-11 px-3 rounded-2xl text-[15px] text-left transition-colors ${
+        active ? 'bg-accent text-on-accent font-semibold' : 'hover:bg-subtle'
+      }`}
+    >
+      {icon}
+      <span className="flex-1 truncate">{label}</span>
+      {hint && <kbd className="hidden sm:inline font-sans text-xs text-faint">{hint}</kbd>}
+    </button>
+  );
+  const size = 'w-4.5 h-4.5 shrink-0';
 
   return (
-    <header className="w-full border-b border-[var(--border-subtle)] bg-[var(--bg-nav)] backdrop-blur-md sticky top-0 z-40 transition-colors">
-      <div ref={panel} className="relative max-w-7xl mx-auto px-4 sm:px-8 h-14 flex items-center gap-3">
-        <button
-          onClick={() => setOpen(!open)}
-          aria-expanded={open}
-          aria-label={open ? 'Закрыть меню' : 'Меню'}
-          className="p-2 -ml-2 rounded-full text-[var(--text-main)] hover:bg-[var(--bg-subtle)] transition-colors"
-        >
-          {open ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-        </button>
-        <span className="text-sm font-medium truncate">{title}</span>
+    <>
+      <div className="fixed inset-0" onMouseDown={onClose} />
+      <motion.nav
+        ref={ref}
+        tabIndex={-1}
+        aria-label="Главное меню"
+        initial={{ opacity: 0, y: -8, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: -8, scale: 0.98 }}
+        transition={{ duration: 0.15, ease: 'easeOut' }}
+        className="panel absolute left-2 sm:left-6 top-full mt-1 w-[min(18rem,calc(100vw-1rem))] p-2 rounded-3xl origin-top-left outline-none"
+      >
+        {item(<CalendarCheck className={size} />, 'График', () => onSelectView('schedule'), view === 'schedule')}
+        {item(<Layers className={size} />, 'Ветки обучения', () => onSelectView('tracks'), view === 'tracks' || view === 'track_detail')}
+        {item(<Timer className={size} />, 'Таймер', onOpenTimer)}
+        {item(<Search className={size} />, 'Поиск', onOpenSearch, false, 'Ctrl+K')}
+        <div className="my-2 mx-3 border-t border-line" />
+        {item(<Palette className={size} />, 'Тема', () => onSelectView('theme'), view === 'theme')}
+        {item(
+          profile.avatar
+            ? <img src={profile.avatar} alt="" className="w-6 h-6 -m-[3px] rounded-full object-cover" />
+            : <User className={size} />,
+          profile.name || 'Профиль', () => onSelectView('profile'), view === 'profile'
+        )}
+      </motion.nav>
+    </>
+  );
+};
 
-        <AnimatePresence>
-          {open && (
-            <motion.nav
-              initial={{ opacity: 0, y: -8, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -8, scale: 0.98 }}
-              transition={{ duration: 0.15, ease: 'easeOut' }}
-              className="absolute left-2 sm:left-6 top-14 mt-1 w-[min(18rem,calc(100vw-1rem))] p-2 rounded-3xl bg-[var(--bg-card)] border border-[var(--border-card)] shadow-2xl origin-top-left"
-            >
-              <button className={item(currentView === 'schedule')} onClick={pick(() => onSelectView('schedule'))}>
-                <CalendarCheck className="w-4 h-4" /> График
-              </button>
-              <button className={item(currentView === 'tracks')} onClick={pick(() => onSelectView('tracks'))}>
-                <Layers className="w-4 h-4" />
-                <span className="flex-1">Ветки обучения</span>
-                <span className="text-[11px] font-mono opacity-70">{tracksCount}</span>
-              </button>
-              {activeTrack && (
-                <button className={`${item(currentView === 'track_detail')} pl-10`} onClick={pick(() => onSelectView('track_detail'))}>
-                  <ChevronRight className="w-3.5 h-3.5 opacity-60" />
-                  <span className="truncate">{activeTrack.title}</span>
-                </button>
-              )}
-              <div className="my-1.5 border-t border-[var(--border-subtle)]" />
-              <button className={item(false)} onClick={pick(onOpenPomodoro)}>
-                <Timer className="w-4 h-4" /> Таймер
-              </button>
-              <button className={item(false)} onClick={pick(onOpenCommandPalette)}>
-                <Search className="w-4 h-4" />
-                <span className="flex-1">Поиск</span>
-                <kbd className="hidden sm:inline text-[10px] font-mono opacity-60">Ctrl+K</kbd>
-              </button>
-              <div className="my-1.5 border-t border-[var(--border-subtle)]" />
-              <button className={item(currentView === 'theme')} onClick={pick(() => onSelectView('theme'))}>
-                <Palette className="w-4 h-4" /> Тема
-              </button>
-              <button className={item(currentView === 'profile')} onClick={pick(() => onSelectView('profile'))}>
-                {profile.avatar ? (
-                  <img src={profile.avatar} alt="" className="w-6 h-6 -m-1 rounded-full object-cover" referrerPolicy="no-referrer" />
-                ) : (
-                  <User className="w-4 h-4" />
-                )}
-                <span className="flex-1 truncate">{profile.name || 'Профиль'}</span>
-                <span className="text-[11px] font-mono opacity-70">{overallPercent}%</span>
-              </button>
-            </motion.nav>
-          )}
-        </AnimatePresence>
+/** Верхняя полоска: только меню и название страницы. Всё остальное спрятано в меню. */
+export const Navbar: React.FC<Props> = ({ title, children, ...props }) => {
+  const [open, setOpen] = useState(false);
+  return (
+    <header className="sticky top-0 z-40 pt-safe">
+      {/* Размытие отдельным слоем: иначе стекло меню не видит обои под собой */}
+      <div aria-hidden className="nav-bg absolute inset-0 border-b border-line bg-(--bg-nav) backdrop-blur-md" />
+      <div className="relative max-w-7xl mx-auto px-4 sm:px-8 h-14 flex items-center gap-2">
+        <IconButton label={open ? 'Закрыть меню' : 'Меню'} aria-expanded={open} onClick={() => setOpen(!open)} className="relative z-10 -ml-2 !text-fg">
+          {open ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+        </IconButton>
+        <span className="flex-1 text-[15px] font-semibold truncate">{title}</span>
+        {children}
+        <AnimatePresence>{open && <Panel {...props} onClose={() => setOpen(false)} />}</AnimatePresence>
       </div>
     </header>
   );

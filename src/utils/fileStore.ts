@@ -12,9 +12,15 @@ export const withStore = <T,>(mode: IDBTransactionMode, run: (s: IDBObjectStore)
         resolve(request.result);
       };
       tx.onerror = () => reject(tx.error);
+      // Нет места на диске: браузер обрывает запись без onerror
+      tx.onabort = () => {
+        open.result.close();
+        reject(tx.error ?? new Error('Запись прервана'));
+      };
     };
   });
 
 export const saveFile = (key: string, file: Blob) => withStore('readwrite', (s) => s.put(file, key));
 export const loadFile = (key: string) => withStore<Blob | undefined>('readonly', (s) => s.get(key));
 export const deleteFile = (key: string) => withStore('readwrite', (s) => s.delete(key));
+export const clearFiles = () => withStore('readwrite', (s) => s.clear());

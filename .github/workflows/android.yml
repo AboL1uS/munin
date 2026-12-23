@@ -10,6 +10,8 @@ on:
       - 'src/**'
       - 'public/**'
       - 'android/**'
+      - 'index.html'
+      - 'vite.config.ts'
       - 'package.json'
       - 'package-lock.json'
       - 'capacitor.config.json'

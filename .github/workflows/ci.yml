@@ -1,0 +1,64 @@
+name: Проверка
+
+# На каждый push: типы, тесты, сценарии в браузере, программа для Windows и Mac целиком
+on:
+  push:
+    branches:
+      - main
+      - 'claude/**'
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      # Chrome уже есть на машине GitHub
+      - run: npm run test:e2e
+
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            build: --win nsis portable
+            app: release/win-unpacked/Munin.exe
+          - os: macos-latest
+            build: --mac zip --arm64
+            app: release/mac-arm64/Munin.app/Contents/MacOS/Munin
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx electron-builder ${{ matrix.build }} --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+      - name: Запустить собранную программу и пройти сценарии
+        run: npm run test:electron
+        env:
+          MUNIN_APP: ${{ matrix.app }}

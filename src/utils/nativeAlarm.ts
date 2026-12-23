@@ -1,7 +1,7 @@
 import { Capacitor, PluginListenerHandle, registerPlugin } from '@capacitor/core';
-import { formatDateKey } from './activity';
-import { AlarmSettings, dateAt, hasAlarm } from './alarm';
-import { addDays, blocksFor, ScheduleState, startOf } from './schedule';
+import { AlarmSettings, hasAlarm } from './alarm';
+import { addDays, dateAt, formatDateKey } from './dates';
+import { blocksFor, ScheduleState } from './schedule';
 
 /** Munin запущен как приложение на Android: звонит нативный будильник, а не страница */
 export const isAndroidApp = Capacitor.getPlatform() === 'android';
@@ -40,6 +40,9 @@ interface MuninAlarmPlugin {
   pickFile(): Promise<{ uri: string; name: string }>;
   preview(o: { sound: string; uri?: string; volume: number }): Promise<void>;
   stopPreview(): Promise<void>;
+  /** Таймер фокуса: уведомление со звуком в нужную минуту, даже если экран выключен */
+  startTimer(o: { at: number; title: string; text: string; silent: boolean }): Promise<void>;
+  cancelTimer(): Promise<void>;
   addListener(event: 'alarmEvent', fn: () => void): Promise<PluginListenerHandle>;
 }
 
@@ -61,7 +64,7 @@ export function upcomingAlarms(s: ScheduleState, now: Date, days = 21): NativeAl
     const done = s.done[dateKey] || [];
     blocksFor(s, day).forEach((b) => {
       if (!hasAlarm(b) || done.includes(b.id)) return;
-      const at = dateAt(day, startOf(s, b)).getTime();
+      const at = dateAt(day, b.start).getTime();
       if (at <= now.getTime()) return;
       // Время в ключе: если дело перенесли, это уже другой звонок
       list.push({ key: `${dateKey}|${b.id}|${at}`, at, title: b.title, dateKey, blockId: b.id });
