@@ -102,6 +102,7 @@ describe('синхронизация', { concurrency: 3 }, () => {
     const laptop = await openApp(browser, site.url, { store: other() });
     await connectFromProfile(laptop, login);
     await laptop.page.getByText('Здесь: 1 ветка, 3 дела. В облаке: 2 ветки, 3 дела.').waitFor();
+    // Пока вопрос не решён, на устройстве ничего не меняется
     await laptop.page.keyboard.press('Escape');
     await laptop.page.getByRole('button', { name: 'Войти', exact: true }).waitFor();
     assert.equal(await laptop.saved('munin_sync_v1'), null);

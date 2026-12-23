@@ -82,7 +82,7 @@ export function useBackups({ snapshot, restore, today, ready }: Options) {
   };
 
   /** Полный сброс: копия, чистое хранилище и знакомство заново. signOut есть, если включена синхронизация. */
-  const reset = async (signOut?: () => Promise<void>) => {
+  const reset = async (signOut?: () => Promise<unknown>) => {
     const text = `Удалится всё: график, ветки, профиль, будильник и свои обои. Munin начнёт с чистого листа, а копия текущих данных сохранится.${
       signOut ? '\n\nСинхронизация здесь выключится. В облаке и на других устройствах данные останутся.' : ''}`;
     if (!(await askConfirm(text, 'Сбросить всё', true)) || !(await guard('before-reset'))) return;

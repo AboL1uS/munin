@@ -191,15 +191,19 @@ export function useSync(data: Data, { guard, quiet }: Pick<ReturnType<typeof use
     return callServer(state.server, path, { ...options, token: state.token });
   }, []);
 
-  /** Выключает синхронизацию на этом устройстве, данные остаются. forget: аккаунта больше нет. */
-  const disconnect = async (forget = false) => {
-    if (!forget) await call('/logout').catch(() => {});
+  /**
+   * Сразу выключает синхронизацию на этом устройстве, данные остаются. forget: аккаунта больше нет.
+   * Возвращает ожидание, пока об этом узнает сервер: он может спать.
+   */
+  const disconnect = (forget = false): Promise<unknown> => {
+    const told = forget ? Promise.resolve() : call('/logout').catch(() => {});
     const { state } = engine.current ?? {};
     engine.current = null;
     rest.current = state && !forget ? { ...state, token: null, signedOut: true } : null;
     if (rest.current) saveSync(rest.current);
     else forgetSync();
     setInfo(view('off'));
+    return told;
   };
 
   return { ...info, recovered: start.damaged, connect, disconnect, call, syncNow: () => plan(0) };

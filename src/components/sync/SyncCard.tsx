@@ -33,7 +33,7 @@ export const SyncCard: React.FC<{ sync: Sync; now: Date }> = ({ sync, now }) => 
 
   const signOut = async () => {
     const text = 'Данные останутся и здесь, и в облаке, но правки с этого устройства перестанут попадать на другие.';
-    if (await askConfirm(text, 'Выйти')) await sync.disconnect();
+    if (await askConfirm(text, 'Выйти')) void sync.disconnect();
   };
 
   return (

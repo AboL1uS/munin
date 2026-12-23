@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CloudDownload, Combine } from 'lucide-react';
 import { Sync } from '../../hooks/useSync';
 import { normalizeServer, SyncError } from '../../sync/api';
@@ -31,6 +31,15 @@ export const ConnectModal: React.FC<Props> = ({ sync, onConnected, onClose }) =>
   /** Данные есть и здесь, и в облаке: ждём, что выберет человек */
   const [question, setQuestion] = useState<{ here: Summary; cloud: Summary; answer: (choice: JoinChoice | null) => void } | null>(null);
 
+  // Окно закрыли, не дождавшись ответа: спрашивать уже некого, считаем, что человек передумал
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
+
   const submit = async () => {
     const address = normalizeServer(server);
     if (!address) return setError('Адрес сервера выглядит странно. Обычно он такой: munin-sync.onrender.com');
@@ -39,7 +48,10 @@ export const ConnectModal: React.FC<Props> = ({ sync, onConnected, onClose }) =>
     try {
       const connected = await sync.connect(
         { server: address, login, password, ...(isNew ? { invite: invite.trim() } : {}) },
-        (here, cloud) => new Promise((resolve) => setQuestion({ here, cloud, answer: resolve }))
+        (here, cloud) => new Promise((resolve) => {
+          if (open.current) setQuestion({ here, cloud, answer: resolve });
+          else resolve(null);
+        })
       );
       if (connected) {
         onConnected?.();

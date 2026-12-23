@@ -94,7 +94,7 @@ export const PasswordModal: React.FC<Props & { mode: 'change' | 'delete' }> = ({
     try {
       if (removing) {
         await sync.call('/account/delete', { body: { password } });
-        await sync.disconnect(true);
+        void sync.disconnect(true);
         toast('Аккаунт удалён, данные остались на этом устройстве');
       } else {
         await sync.call('/password', { body: { password, next } });

@@ -268,7 +268,7 @@ export default function App() {
           <ProfileView profile={profile.value} tracks={tracks.value} schedule={schedule.value} focus={focus.value} now={now} sync={sync}
             onUpdateProfile={(p) => profile.update((old) => ({ ...old, ...p }))} onOpenDay={openDay}
             onExport={() => void backups.exportFile()} onImport={(f) => void backups.importFile(f, synced)}
-            onReset={() => void backups.reset(synced ? sync.disconnect : undefined)} />
+            onReset={() => void backups.reset(synced ? () => sync.disconnect() : undefined)} />
         )}
       </main>
 
