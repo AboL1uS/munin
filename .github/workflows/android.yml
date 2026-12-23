@@ -63,14 +63,14 @@ jobs:
           name: ${{ steps.apk.outputs.file }}
           path: ${{ steps.apk.outputs.file }}
 
+      # Файл кладём через gh: менять сам релиз ключу Actions GitHub не даёт (ошибка 403)
       - name: Publish to release «android»
         if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/claude/')
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: android
-          name: Munin для Android (последняя сборка)
-          prerelease: true
-          body: |
-            Последняя сборка для телефона: ${{ steps.apk.outputs.file }} (коммит ${{ github.sha }}).
-            Скачать APK на телефоне, открыть и разрешить установку из этого источника. Новая версия ставится поверх старой, данные остаются.
-          files: ${{ steps.apk.outputs.file }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILE: ${{ steps.apk.outputs.file }}
+        run: |
+          gh release view android > /dev/null || gh release create android --prerelease \
+            --title "Munin для Android (последняя сборка)" \
+            --notes "Скачать APK на телефоне, открыть и разрешить установку из этого источника. Новая версия ставится поверх старой, данные остаются."
+          gh release upload android "$FILE" --clobber

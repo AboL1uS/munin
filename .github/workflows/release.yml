@@ -71,21 +71,17 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_IDENTITY_AUTO_DISCOVERY: false
 
+      # Windows и Mac собираются одновременно: релиз создаёт тот, кто успел первым, второй добавляет свои файлы
       - name: Publish to GitHub Releases
-        uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
-        with:
-          tag_name: ${{ steps.tag.outputs.tag }}
-          name: Munin ${{ steps.tag.outputs.tag }}
-          draft: false
-          prerelease: false
-          generate_release_notes: true
-          files: |
-            release/*.exe
-            release/*.blockmap
-            release/*.dmg
-            release/*.zip
-            release/latest.yml
-            release/latest-mac.yml
+        shell: bash
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          shopt -s nullglob
+          gh release view "$TAG" > /dev/null 2>&1 \
+            || gh release create "$TAG" --title "Munin $TAG" --generate-notes \
+            || gh release view "$TAG" > /dev/null
+          gh release upload "$TAG" release/*.{exe,dmg,zip,blockmap} --clobber
+          # Описание обновления последним: программы у друзей увидят его, когда файлы уже на месте
+          gh release upload "$TAG" release/latest*.yml --clobber
