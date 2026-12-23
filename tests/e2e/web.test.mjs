@@ -323,11 +323,17 @@ describe('Munin', { concurrency: 4 }, () => {
       const check = async (where) => {
         const bad = await page.evaluate(() => ({
           wide: document.documentElement.scrollWidth > window.innerWidth,
+          cut: [...document.querySelectorAll('[role=dialog]')].flatMap((d) => {
+            const { left, right } = d.getBoundingClientRect();
+            return [...d.querySelectorAll('button, input:not(.sr-only, [type=file]), select, p')]
+              .filter((e) => e.checkVisibility() && (e.getBoundingClientRect().right > right || e.getBoundingClientRect().left < left))
+              .map((e) => e.outerHTML.slice(0, 120));
+          }),
           nameless: [...document.querySelectorAll('button, input:not([type=file]), select, textarea')]
             .filter((e) => e.checkVisibility() && !(e.getAttribute('aria-label') || e.textContent.trim() || e.labels?.length || e.getAttribute('aria-hidden')))
             .map((e) => e.outerHTML.slice(0, 120)),
         }));
-        assert.deepEqual(bad, { wide: false, nameless: [] }, where);
+        assert.deepEqual(bad, { wide: false, cut: [], nameless: [] }, where);
       };
       await check('график');
       await button(page, 'Добавить дело').click();

@@ -1,5 +1,4 @@
 import React, { useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import { CalendarCheck, Layers, Menu, Palette, Search, Timer, User, X } from 'lucide-react';
 import { AppView, UserProfile } from '../types';
 import { IconButton } from './ui/Button';
@@ -46,15 +45,11 @@ const Panel: React.FC<Omit<Props, 'title' | 'children'> & { onClose: () => void 
   return (
     <>
       <div className="fixed inset-0" onMouseDown={onClose} />
-      <motion.nav
+      <nav
         ref={ref}
         tabIndex={-1}
         aria-label="Главное меню"
-        initial={{ opacity: 0, y: -8, scale: 0.98 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, y: -8, scale: 0.98 }}
-        transition={{ duration: 0.15, ease: 'easeOut' }}
-        className="panel absolute left-2 sm:left-6 top-full mt-1 w-[min(18rem,calc(100vw-1rem))] p-2 rounded-3xl origin-top-left outline-none"
+        className="panel pop absolute left-2 sm:left-6 top-full mt-1 w-[min(18rem,calc(100vw-1rem))] p-2 rounded-3xl origin-top-left outline-none"
       >
         {item(<CalendarCheck className={size} />, 'График', () => onSelectView('schedule'), view === 'schedule')}
         {item(<Layers className={size} />, 'Ветки обучения', () => onSelectView('tracks'), view === 'tracks' || view === 'track_detail')}
@@ -68,7 +63,7 @@ const Panel: React.FC<Omit<Props, 'title' | 'children'> & { onClose: () => void 
             : <User className={size} />,
           profile.name || 'Профиль', () => onSelectView('profile'), view === 'profile'
         )}
-      </motion.nav>
+      </nav>
     </>
   );
 };
@@ -86,7 +81,7 @@ export const Navbar: React.FC<Props> = ({ title, children, ...props }) => {
         </IconButton>
         <span className="flex-1 text-[15px] font-semibold truncate">{title}</span>
         {children}
-        <AnimatePresence>{open && <Panel {...props} onClose={() => setOpen(false)} />}</AnimatePresence>
+        {open && <Panel {...props} onClose={() => setOpen(false)} />}
       </div>
     </header>
   );

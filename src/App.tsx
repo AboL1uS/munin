@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App as PhoneApp } from '@capacitor/app';
 import { AppView, LearningTrack } from './types';
 import { CommandPalette } from './components/CommandPalette';
@@ -208,16 +208,18 @@ export default function App() {
   }, [paletteOpen, welcome]);
 
   // «Назад» на телефоне: окно, потом раздел, потом сворачиваем приложение
+  const onBack = useRef(() => {});
+  onBack.current = () => {
+    if (closeTopLayer()) return;
+    if (shownView === 'track_detail') go('tracks');
+    else if (shownView !== 'schedule' || day) go('schedule');
+    else void PhoneApp.minimizeApp();
+  };
   useEffect(() => {
     if (!isAndroidApp) return;
-    const listener = PhoneApp.addListener('backButton', () => {
-      if (closeTopLayer()) return;
-      if (shownView === 'track_detail') go('tracks');
-      else if (shownView !== 'schedule' || day) go('schedule');
-      else void PhoneApp.minimizeApp();
-    });
+    const listener = PhoneApp.addListener('backButton', () => onBack.current());
     return () => void listener.then((l) => l.remove());
-  }, [shownView, day, go]);
+  }, []);
 
   const categories = useMemo(() => [...new Set(tracks.value.map((t) => t.category))], [tracks.value]);
 

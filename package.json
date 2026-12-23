@@ -15,7 +15,7 @@
     "android": "vite build && cap sync android",
     "android:open": "cap open android",
     "test": "vitest run",
-    "test:e2e": "node --test tests/e2e/web.test.mjs",
+    "test:e2e": "node --test tests/e2e/web.test.mjs tests/e2e/android.test.mjs",
     "test:electron": "node --test tests/e2e/electron.test.mjs"
   },
   "build": {

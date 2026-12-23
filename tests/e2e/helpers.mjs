@@ -57,7 +57,7 @@ export const seed = () => ({
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 
 /** Открывает приложение с данными. store: null — как у нового человека. */
-export async function openApp(browser, url, { store = seed(), phone = false, now = NOW, permissions = [] } = {}) {
+export async function openApp(browser, url, { store = seed(), phone = false, now = NOW, permissions = [], init } = {}) {
   const context = await browser.newContext({
     ...(phone ? PHONE : { viewport: { width: 1280, height: 840 } }), locale: 'ru-RU', reducedMotion: 'reduce', acceptDownloads: true, permissions,
   });
@@ -67,6 +67,7 @@ export async function openApp(browser, url, { store = seed(), phone = false, now
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   await page.clock.install({ time: now });
+  if (init) await page.addInitScript(init);
   if (store) {
     await page.addInitScript((data) => {
       if (sessionStorage.getItem('seeded')) return;

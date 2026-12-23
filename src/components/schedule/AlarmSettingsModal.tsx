@@ -129,8 +129,8 @@ export const AlarmSettingsModal: React.FC<Props> = ({ settings, nextAt, onChange
           <input ref={fileRef} type="file" accept="audio/*" className="hidden" onChange={(e) => void pickFile(e)} />
         </div>
 
-        <div className="flex items-center gap-4">
-          <label className="flex-1 flex items-center gap-3 text-[15px]">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+          <label className="flex-1 basis-56 flex items-center gap-3 min-h-10 text-[15px]">
             Громкость
             <input type="range" min={10} max={100} step={5} value={settings.volume} className="flex-1 min-w-0"
               aria-valuetext={`${settings.volume}%`} onChange={(e) => onChange({ ...settings, volume: Number(e.target.value) })} />
