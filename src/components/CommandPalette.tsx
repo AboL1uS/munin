@@ -1,405 +1,192 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { LearningTrack, ThemeId, AppView } from '../types';
-import { THEME_OPTIONS } from '../utils/theme';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
-  Search,
-  Layers,
-  CheckCircle2,
-  Circle,
-  Clock,
-  Palette,
-  User,
-  Download,
-  ArrowRight,
-  X,
-  Compass,
+  CalendarCheck, CheckCircle2, Circle, CornerDownLeft, Download, FolderOpen, Layers, Palette, Plus, Search, Timer, User, X,
 } from 'lucide-react';
+import { AppView, LearningTrack, ThemeId } from '../types';
+import { addDays, formatDateKey } from '../utils/dates';
+import { blocksFor, DAY_NAMES, ScheduleBlock, ScheduleState } from '../utils/schedule';
+import { THEME_OPTIONS } from '../utils/theme';
+import { topicProgress } from '../utils/tracks';
+import { IconButton } from './ui/Button';
+import { FormattedText } from './ui/FormattedText';
+import { useLayer } from './ui/layers';
+import { useFocusTrap } from './ui/Modal';
 
-interface CommandPaletteProps {
-  isOpen: boolean;
-  onClose: () => void;
+interface Props {
   tracks: LearningTrack[];
-  onSelectTrack: (trackId: string) => void;
+  schedule: ScheduleState;
+  now: Date;
+  onClose: () => void;
+  onOpenTrack: (trackId: string, taskId?: string) => void;
+  onOpenDay: (dateKey: string) => void;
   onSelectView: (view: AppView) => void;
-  onOpenPomodoro: () => void;
+  onOpenTimer: () => void;
+  onCreateTrack: () => void;
   onSetTheme: (themeId: ThemeId) => void;
-  onExportData: () => void;
+  onExport: () => void;
 }
 
-interface SearchItem {
+interface Item {
   id: string;
-  type: 'action' | 'track' | 'topic' | 'task';
+  icon: React.ReactNode;
   title: string;
   subtitle?: string;
-  badge?: string;
-  completed?: boolean;
-  trackId?: string;
-  action?: () => void;
+  run: () => void;
 }
 
-export const CommandPalette: React.FC<CommandPaletteProps> = ({
-  isOpen,
-  onClose,
-  tracks,
-  onSelectTrack,
-  onSelectView,
-  onOpenPomodoro,
-  onSetTheme,
-  onExportData,
+const MAX = 40;
+const size = 'w-4.5 h-4.5';
+
+/** Когда повторяется дело: «Пн, Ср, 16:00» */
+const describe = (b: ScheduleBlock) =>
+  `${b.date ? b.date.split('-').reverse().join('.') : b.days.map((d) => DAY_NAMES[d - 1]).join(', ')}, ${b.start}`;
+
+/** Ближайший день, где это дело есть в плане */
+function nextDayOf(s: ScheduleState, b: ScheduleBlock, now: Date): string {
+  if (b.date) return b.date;
+  for (let i = 0; i < 21; i++) {
+    const d = addDays(now, i);
+    if (blocksFor(s, d).some((x) => x.id === b.id)) return formatDateKey(d);
+  }
+  return formatDateKey(now);
+}
+
+export const CommandPalette: React.FC<Props> = ({
+  tracks, schedule, now, onClose, onOpenTrack, onOpenDay, onSelectView, onOpenTimer, onCreateTrack, onSetTheme, onExport,
 }) => {
   const [query, setQuery] = useState('');
-  const [selectedIndex, setSelectedIndex] = useState(0);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
+  const [index, setIndex] = useState(0);
+  const panel = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  useLayer(true, onClose);
+  useFocusTrap(panel);
 
-  // Auto focus input when opened
-  useEffect(() => {
-    if (isOpen) {
-      setQuery('');
-      setSelectedIndex(0);
-      setTimeout(() => {
-        inputRef.current?.focus();
-      }, 50);
-    }
-  }, [isOpen]);
-
-  // Generate searchable items
   const items = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const result: SearchItem[] = [];
+    const has = (...parts: (string | undefined)[]) => parts.some((p) => p?.toLowerCase().includes(q));
 
-    // 1. Quick Actions
-    const quickActions: SearchItem[] = [
-      {
-        id: 'action-pomodoro',
-        type: 'action',
-        title: 'Запустить таймер фокуса (Pomodoro)',
-        subtitle: '25 минут концентрированной учебы',
-        action: () => {
-          onClose();
-          onOpenPomodoro();
-        },
-      },
-      {
-        id: 'action-profile',
-        type: 'action',
-        title: 'Перейти в профиль студента',
-        subtitle: 'Статистика, серия дней и настройки',
-        action: () => {
-          onClose();
-          onSelectView('profile');
-        },
-      },
-      {
-        id: 'action-theme-tab',
-        type: 'action',
-        title: 'Тема и обои',
-        subtitle: 'Свои обои, шаблоны, акцентный цвет',
-        action: () => {
-          onClose();
-          onSelectView('theme');
-        },
-      },
-      {
-        id: 'action-tracks',
-        type: 'action',
-        title: 'Все ветки обучения (Главная)',
-        subtitle: 'Список роадмапов и направлений',
-        action: () => {
-          onClose();
-          onSelectView('tracks');
-        },
-      },
-      {
-        id: 'action-export',
-        type: 'action',
-        title: 'Экспорт резервной копии (.json)',
-        subtitle: 'Сохранить весь прогресс в файл',
-        action: () => {
-          onClose();
-          onExportData();
-        },
-      },
+    const pages: Item[] = [
+      { id: 'schedule', icon: <CalendarCheck className={size} />, title: 'График', run: () => onSelectView('schedule') },
+      { id: 'tracks', icon: <Layers className={size} />, title: 'Ветки обучения', run: () => onSelectView('tracks') },
+      { id: 'timer', icon: <Timer className={size} />, title: 'Таймер', subtitle: 'Фокус 25 минут, помидоро', run: onOpenTimer },
+      { id: 'profile', icon: <User className={size} />, title: 'Профиль и итоги', subtitle: 'Результаты, календарь, копии', run: () => onSelectView('profile') },
+      { id: 'theme', icon: <Palette className={size} />, title: 'Тема и обои', subtitle: 'Обои, акцентный цвет, цветовая схема', run: () => onSelectView('theme') },
+      { id: 'new-track', icon: <Plus className={size} />, title: 'Новая ветка обучения', run: onCreateTrack },
+      { id: 'export', icon: <Download className={size} />, title: 'Сохранить копию', subtitle: 'Экспорт всех данных в файл', run: onExport },
     ];
+    if (!q) return pages;
 
-    // Theme switches
-    THEME_OPTIONS.forEach((theme) => {
-      quickActions.push({
-        id: `action-theme-${theme.id}`,
-        type: 'action',
-        title: `Тема: ${theme.name}`,
-        subtitle: theme.subtitle,
-        badge: 'Оформление',
-        action: () => {
-          onSetTheme(theme.id);
-          onClose();
-        },
-      });
-    });
-
-    if (!q) {
-      // If query is empty, show top actions and tracks
-      result.push(...quickActions);
-      tracks.forEach((track) => {
-        result.push({
-          id: `track-${track.id}`,
-          type: 'track',
-          title: track.title,
-          subtitle: track.description,
-          badge: track.category,
-          trackId: track.id,
-          action: () => {
-            onClose();
-            onSelectTrack(track.id);
-          },
-        });
-      });
-      return result.slice(0, 15);
-    }
-
-    // Filter quick actions
-    quickActions.forEach((act) => {
-      if (act.title.toLowerCase().includes(q) || act.subtitle?.toLowerCase().includes(q)) {
-        result.push(act);
+    const found = pages.filter((p) => has(p.title, p.subtitle));
+    THEME_OPTIONS.forEach((t) => {
+      if (has(`Схема: ${t.name}`, 'тема')) {
+        found.push({ id: `theme-${t.id}`, icon: <Palette className={size} />, title: `Схема: ${t.name}`, subtitle: t.subtitle, run: () => onSetTheme(t.id) });
       }
     });
-
-    // Search Tracks
+    schedule.blocks.forEach((b) => {
+      if (has(b.title, b.notes)) {
+        found.push({
+          id: `block-${b.id}`, icon: <CalendarCheck className={size} />, title: b.title, subtitle: `В графике: ${describe(b)}`,
+          run: () => onOpenDay(nextDayOf(schedule, b, now)),
+        });
+      }
+    });
     tracks.forEach((track) => {
-      const matchTrack =
-        track.title.toLowerCase().includes(q) ||
-        track.description.toLowerCase().includes(q) ||
-        track.category.toLowerCase().includes(q);
-
-      if (matchTrack) {
-        result.push({
-          id: `track-${track.id}`,
-          type: 'track',
-          title: track.title,
-          subtitle: track.description,
-          badge: track.category,
-          trackId: track.id,
-          action: () => {
-            onClose();
-            onSelectTrack(track.id);
-          },
-        });
+      if (has(track.title, track.description, track.category)) {
+        found.push({ id: track.id, icon: <Layers className={size} />, title: track.title, subtitle: `Ветка, ${track.category}`, run: () => onOpenTrack(track.id) });
       }
-
-      // Search Topics inside Track
       track.topics.forEach((topic) => {
-        if (topic.title.toLowerCase().includes(q)) {
-          const totalTasks = topic.tasks.length;
-          const completedTasks = topic.tasks.filter((t) => t.completed).length;
-          result.push({
-            id: `topic-${topic.id}`,
-            type: 'topic',
-            title: topic.title,
-            subtitle: `Ветка: ${track.title} (${completedTasks}/${totalTasks} задач)`,
-            badge: 'Тема',
-            trackId: track.id,
-            action: () => {
-              onClose();
-              onSelectTrack(track.id);
-            },
+        const { done, total } = topicProgress(topic);
+        if (has(topic.title)) {
+          found.push({
+            id: topic.id, icon: <FolderOpen className={size} />, title: topic.title, subtitle: `Тема в «${track.title}», ${done}/${total}`,
+            run: () => onOpenTrack(track.id, topic.tasks[0]?.id),
           });
         }
-
-        // Search Tasks
         topic.tasks.forEach((task) => {
-          if (task.title.toLowerCase().includes(q)) {
-            result.push({
-              id: `task-${task.id}`,
-              type: 'task',
-              title: task.title,
-              subtitle: `${track.title} → ${topic.title}`,
-              badge: task.completed ? 'Выполнено' : 'Задача',
-              completed: task.completed,
-              trackId: track.id,
-              action: () => {
-                onClose();
-                onSelectTrack(track.id);
-              },
-            });
-          }
+          if (!has(task.title)) return;
+          found.push({
+            id: task.id,
+            icon: task.completed ? <CheckCircle2 className={`${size} text-done`} aria-label="Пройдено" /> : <Circle className={size} />,
+            title: task.title, subtitle: `${track.title}, ${topic.title}`, run: () => onOpenTrack(track.id, task.id),
+          });
         });
       });
     });
+    return found.slice(0, MAX);
+  }, [query, tracks, schedule, now, onOpenTrack, onOpenDay, onSelectView, onOpenTimer, onCreateTrack, onSetTheme, onExport]);
 
-    return result.slice(0, 30);
-  }, [query, tracks, onSelectTrack, onSelectView, onOpenPomodoro, onSetTheme, onExportData, onClose]);
-
-  // Keyboard navigation
   useEffect(() => {
-    if (!isOpen) return;
+    list.current?.children[index]?.scrollIntoView({ block: 'nearest' });
+  }, [index]);
 
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      } else if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        setSelectedIndex((prev) => (items.length > 0 ? (prev + 1) % items.length : 0));
-      } else if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        setSelectedIndex((prev) => (items.length > 0 ? (prev - 1 + items.length) % items.length : 0));
-      } else if (e.key === 'Enter') {
-        e.preventDefault();
-        if (items[selectedIndex]?.action) {
-          items[selectedIndex].action!();
-        }
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, items, selectedIndex, onClose]);
-
-  // Auto scroll to active item
-  useEffect(() => {
-    if (listRef.current) {
-      const activeEl = listRef.current.children[selectedIndex] as HTMLElement;
-      if (activeEl) {
-        activeEl.scrollIntoView({ block: 'nearest' });
-      }
+  const pick = (item?: Item) => {
+    if (!item) return;
+    onClose();
+    item.run();
+  };
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const step = e.key === 'ArrowDown' ? 1 : -1;
+      setIndex((i) => (items.length ? (i + step + items.length) % items.length : 0));
+    } else if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      pick(items[index]);
     }
-  }, [selectedIndex]);
+  };
 
-  if (!isOpen) return null;
-
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-24 p-4 bg-black/70 backdrop-blur-xs animate-fadeIn"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-2xl rounded-3xl bg-[var(--bg-card)] border border-[var(--border-card)] shadow-2xl overflow-hidden flex flex-col max-h-[75vh]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Search Header Input */}
-        <div className="flex items-center gap-3 px-5 py-4 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]">
-          <Search className="w-5 h-5 text-[var(--text-muted)]" />
+  return createPortal(
+    <div className="overlay fixed inset-0 z-50 flex items-start justify-center p-3 pt-[max(0.75rem,var(--safe-area-inset-top,0px))] sm:pt-24"
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div ref={panel} role="dialog" aria-modal="true" aria-label="Поиск" className="panel pop w-full max-w-xl rounded-3xl overflow-hidden flex flex-col max-h-[70dvh]">
+        <div className="flex items-center gap-3 pl-5 pr-2 h-14 border-b border-line">
+          <Search className="w-5 h-5 text-faint shrink-0" aria-hidden />
           <input
-            ref={inputRef}
+            data-autofocus
             type="text"
             value={query}
+            role="combobox"
+            aria-expanded
+            aria-controls="palette-list"
+            aria-activedescendant={items[index] ? `palette-${index}` : undefined}
+            aria-label="Поиск"
             onChange={(e) => {
               setQuery(e.target.value);
-              setSelectedIndex(0);
+              setIndex(0);
             }}
-            placeholder="Поиск тем, задач, веток или команд... (Ctrl+K)"
-            className="flex-1 bg-transparent text-[var(--text-main)] text-sm sm:text-base outline-none placeholder:text-[var(--text-subtle)]"
+            onKeyDown={onKeyDown}
+            placeholder="Дело, ветка, шаг или раздел"
+            className="flex-1 min-w-0 h-full bg-transparent text-base outline-none placeholder:text-faint"
           />
-          <div className="flex items-center gap-2">
-            <kbd className="hidden sm:inline-block px-2 py-0.5 rounded-lg bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[10px] font-mono text-[var(--text-muted)]">
-              ESC
-            </kbd>
-            <button
-              onClick={onClose}
-              className="p-1 text-[var(--text-muted)] hover:text-[var(--text-main)] rounded-lg transition-colors"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
+          <IconButton label="Закрыть" onClick={onClose}><X className="w-5 h-5" /></IconButton>
         </div>
-
-        {/* Results List */}
-        <div
-          ref={listRef}
-          className="flex-1 overflow-y-auto p-2 sm:p-3 space-y-1 scrollbar-thin max-h-[55vh]"
-        >
-          {items.length === 0 ? (
-            <div className="py-12 text-center text-[var(--text-muted)] space-y-2">
-              <Compass className="w-8 h-8 mx-auto opacity-40 text-[var(--text-subtle)]" />
-              <p className="text-sm">Ничего не найдено по запросу &laquo;{query}&raquo;</p>
-              <p className="text-xs text-[var(--text-subtle)]">
-                Попробуйте найти по ключевым словам: Java, Spring, Помидоро, Тема, SQL
-              </p>
-            </div>
-          ) : (
-            items.map((item, idx) => {
-              const isSelected = idx === selectedIndex;
-              return (
-                <div
-                  key={item.id}
-                  onClick={() => item.action && item.action()}
-                  onMouseEnter={() => setSelectedIndex(idx)}
-                  className={`flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl cursor-pointer transition-all ${
-                    isSelected
-                      ? 'bg-[var(--accent)] text-[var(--accent-text)]'
-                      : 'hover:bg-[var(--bg-card-hover)] text-[var(--text-main)]'
-                  }`}
-                >
-                  <div className="flex items-center gap-3 min-w-0 flex-1">
-                    {/* Icon by Type */}
-                    <div
-                      className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 ${
-                        isSelected
-                          ? 'bg-black/15 text-current'
-                          : 'bg-[var(--bg-subtle)] text-[var(--text-muted)]'
-                      }`}
-                    >
-                      {item.type === 'action' && <Palette className="w-3.5 h-3.5" />}
-                      {item.type === 'track' && <Layers className="w-3.5 h-3.5" />}
-                      {item.type === 'topic' && <Compass className="w-3.5 h-3.5" />}
-                      {item.type === 'task' &&
-                        (item.completed ? (
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                        ) : (
-                          <Circle className="w-3.5 h-3.5" />
-                        ))}
-                    </div>
-
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs sm:text-sm font-medium truncate">
-                          {item.title}
-                        </span>
-                        {item.badge && (
-                          <span
-                            className={`text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded font-mono shrink-0 ${
-                              isSelected
-                                ? 'bg-black/20 text-current'
-                                : 'bg-[var(--bg-subtle)] text-[var(--text-muted)] border border-[var(--border-subtle)]'
-                            }`}
-                          >
-                            {item.badge}
-                          </span>
-                        )}
-                      </div>
-                      {item.subtitle && (
-                        <p
-                          className={`text-[11px] truncate mt-0.5 ${
-                            isSelected ? 'opacity-80' : 'text-[var(--text-muted)]'
-                          }`}
-                        >
-                          {item.subtitle}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  <ArrowRight
-                    className={`w-4 h-4 shrink-0 transition-transform ${
-                      isSelected ? 'translate-x-0.5 opacity-100' : 'opacity-0'
-                    }`}
-                  />
-                </div>
-              );
-            })
-          )}
-        </div>
-
-        {/* Footer shortcuts helper */}
-        <div className="px-5 py-2.5 border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)] flex items-center justify-between text-[10px] text-[var(--text-muted)] font-mono">
-          <div className="flex items-center gap-3">
-            <span>↑↓ Навигация</span>
-            <span>↵ Выбрать</span>
-            <span>ESC Закрыть</span>
-          </div>
-          <span>Munin</span>
-        </div>
+        {items.length === 0 ? (
+          <p className="py-12 px-6 text-center text-[15px] text-muted">По запросу «{query}» ничего нет</p>
+        ) : (
+          <ul ref={list} id="palette-list" role="listbox" aria-label="Результаты" className="flex-1 overflow-y-auto p-2">
+            {items.map((item, i) => (
+              <li
+                key={`${item.id}-${i}`}
+                id={`palette-${i}`}
+                role="option"
+                aria-selected={i === index}
+                onClick={() => pick(item)}
+                onMouseMove={() => setIndex(i)}
+                className={`flex items-center gap-3 min-h-12 px-3 py-1.5 rounded-2xl cursor-pointer ${i === index ? 'bg-hover' : ''}`}
+              >
+                <span className="text-muted shrink-0">{item.icon}</span>
+                <span className="flex-1 min-w-0">
+                  <span className="block text-[15px] truncate"><FormattedText text={item.title} /></span>
+                  {item.subtitle && <span className="block text-[13px] text-muted truncate">{item.subtitle}</span>}
+                </span>
+                {i === index && <CornerDownLeft className="hidden sm:block w-4 h-4 text-faint shrink-0" aria-hidden />}
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

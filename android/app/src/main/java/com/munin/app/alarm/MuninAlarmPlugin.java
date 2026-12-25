@@ -86,6 +86,26 @@ public class MuninAlarmPlugin extends Plugin {
         call.resolve(r);
     }
 
+    // --- Таймер фокуса ---
+
+    @PluginMethod
+    public void startTimer(PluginCall call) {
+        Long at = call.getLong("at");
+        if (at == null) {
+            call.reject("Не указано время");
+            return;
+        }
+        TimerReceiver.start(getContext(), at, call.getString("title", "Munin"), call.getString("text", ""),
+                Boolean.TRUE.equals(call.getBoolean("silent", false)));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void cancelTimer(PluginCall call) {
+        TimerReceiver.cancel(getContext());
+        call.resolve();
+    }
+
     // --- Разрешения и настройки телефона ---
 
     @PluginMethod

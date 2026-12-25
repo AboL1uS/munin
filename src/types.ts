@@ -3,6 +3,8 @@ export interface TaskItem {
   title: string;
   completed: boolean;
   createdAt: number;
+  /** Когда отметили пройденным (у старых записей может не быть) */
+  completedAt?: number;
 }
 
 export interface TopicGroup {
@@ -37,18 +39,5 @@ export type ThemeId = 'dark' | 'light' | 'rose' | 'navy' | 'beige';
 
 export type PomodoroMode = 'focus' | 'short_break' | 'long_break';
 
-export interface ActivityDay {
-  date: string; // YYYY-MM-DD
-  count: number;
-}
-
-export type ActivityMap = Record<string, number>;
-
-export interface TrackerStats {
-  totalTopics: number;
-  completedTopics: number;
-  totalTasks: number;
-  completedTasks: number;
-  percentage: number;
-}
-
+/** Дата (ГГГГ-ММ-ДД) → число */
+export type DayCounts = Record<string, number>;

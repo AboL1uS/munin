@@ -1,6 +1,8 @@
-import { formatDateKey } from './activity';
-import { addDays, blocksFor, ScheduleBlock, ScheduleState, startOf } from './schedule';
+import { addDays, dateAt, formatDateKey } from './dates';
 import { loadFile, saveFile } from './fileStore';
+import { isObj } from './parse';
+import { blocksFor, ScheduleBlock, ScheduleState } from './schedule';
+import { readJson, STORAGE_KEYS } from './storage';
 
 export type BuiltinSound = 'classic' | 'bells' | 'soft' | 'siren';
 /** system — мелодия будильника из телефона (только Android) */
@@ -23,7 +25,6 @@ export interface AlarmSettings {
   keepAwake: boolean;
 }
 
-export const ALARM_STORAGE_KEY = 'munin_alarm_v1';
 export const SOUND_NAMES: Record<BuiltinSound, string> = {
   classic: 'Классический',
   bells: 'Колокольчики',
@@ -31,30 +32,41 @@ export const SOUND_NAMES: Record<BuiltinSound, string> = {
   siren: 'Сирена',
 };
 
-export function loadAlarm(): AlarmSettings {
-  const base: AlarmSettings = {
-    enabled: true, sound: 'classic', volume: 80, background: true, keepAwake: true,
+const DEFAULT_ALARM: AlarmSettings = {
+  enabled: true, sound: 'classic', volume: 80, background: true, keepAwake: true,
+};
+
+export function parseAlarm(raw: unknown): AlarmSettings {
+  const o = isObj(raw) ? raw : {};
+  const bool = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fallback);
+  const text = (key: 'customName' | 'customUri' | 'systemName' | 'systemUri') =>
+    typeof o[key] === 'string' ? { [key]: o[key] } : {};
+  const sound = [...Object.keys(SOUND_NAMES), 'custom', 'system'].includes(String(o.sound))
+    ? (o.sound as AlarmSound)
+    : DEFAULT_ALARM.sound;
+  return {
+    enabled: bool(o.enabled, DEFAULT_ALARM.enabled),
+    sound,
+    volume: typeof o.volume === 'number' ? Math.min(100, Math.max(10, o.volume)) : DEFAULT_ALARM.volume,
+    background: bool(o.background, DEFAULT_ALARM.background),
+    keepAwake: bool(o.keepAwake, DEFAULT_ALARM.keepAwake),
+    vibrate: bool(o.vibrate, true),
+    ...text('customName'), ...text('customUri'), ...text('systemName'), ...text('systemUri'),
   };
-  try {
-    return { ...base, ...JSON.parse(localStorage.getItem(ALARM_STORAGE_KEY) || '{}') };
-  } catch {
-    return base;
-  }
 }
 
-export const hasAlarm = (b: ScheduleBlock) => b.alarm ?? b.id.startsWith('wake');
+export const loadAlarm = (): AlarmSettings => readJson(STORAGE_KEYS.alarm, parseAlarm, () => DEFAULT_ALARM);
 
-export const dateAt = (day: Date, time: string) =>
-  new Date(day.getFullYear(), day.getMonth(), day.getDate(), Number(time.slice(0, 2)), Number(time.slice(3)));
+export const hasAlarm = (b: ScheduleBlock) => b.alarm ?? b.id.startsWith('wake');
 
 export function nextAlarm(s: ScheduleState, now: Date): { at: Date; block: ScheduleBlock } | null {
   for (let i = 0; i < 14; i++) {
     const day = addDays(now, i);
     const done = s.done[formatDateKey(day)] || [];
     const block = blocksFor(s, day).find(
-      (b) => hasAlarm(b) && !done.includes(b.id) && dateAt(day, startOf(s, b)) > now
+      (b) => hasAlarm(b) && !done.includes(b.id) && dateAt(day, b.start) > now
     );
-    if (block) return { at: dateAt(day, startOf(s, block)), block };
+    if (block) return { at: dateAt(day, block.start), block };
   }
   return null;
 }

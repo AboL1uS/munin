@@ -1,5 +1,7 @@
 // Обои и акцентный цвет: вкладка «Тема»
 import { deleteFile, loadFile, saveFile } from './fileStore';
+import { isObj } from './parse';
+import { readJson, STORAGE_KEYS } from './storage';
 
 export interface WallpaperTemplate {
   id: string;
@@ -43,7 +45,6 @@ export interface WallpaperSettings {
   still: boolean;
 }
 
-export const WALLPAPER_STORAGE_KEY = 'munin_wallpaper_v1';
 const CUSTOM_FILE_KEY = 'wallpaper';
 
 export const DEFAULT_WALLPAPER: WallpaperSettings = {
@@ -59,23 +60,31 @@ export const DEFAULT_WALLPAPER: WallpaperSettings = {
   still: false,
 };
 
-export function loadWallpaper(): WallpaperSettings {
-  try {
-    const saved = localStorage.getItem(WALLPAPER_STORAGE_KEY);
-    if (saved) return { ...DEFAULT_WALLPAPER, ...JSON.parse(saved) };
-  } catch {
-    // ignore
-  }
-  return DEFAULT_WALLPAPER;
+const oneOf = <T extends string>(v: unknown, options: readonly T[], fallback: T): T =>
+  options.includes(v as T) ? (v as T) : fallback;
+const inRange = (v: unknown, min: number, max: number, fallback: number) =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
+
+export function parseWallpaper(raw: unknown): WallpaperSettings {
+  const o = isObj(raw) ? raw : {};
+  const d = DEFAULT_WALLPAPER;
+  const templateId = typeof o.templateId === 'string' && findTemplate(o.templateId) ? o.templateId : d.templateId;
+  return {
+    source: oneOf(o.source, ['none', 'template', 'custom'], d.source),
+    templateId,
+    customKind: oneOf(o.customKind, ['image', 'video'], d.customKind),
+    customName: typeof o.customName === 'string' ? o.customName : d.customName,
+    accentMode: oneOf(o.accentMode, ['theme', 'auto', 'template', 'custom'], d.accentMode),
+    customAccent: typeof o.customAccent === 'string' && hexToRgb(o.customAccent) ? o.customAccent : d.customAccent,
+    dim: inRange(o.dim, 0, 85, d.dim),
+    blur: inRange(o.blur, 0, 40, d.blur),
+    glass: inRange(o.glass, 15, 95, d.glass),
+    still: o.still === true,
+  };
 }
 
-export const saveWallpaper = (w: WallpaperSettings) => {
-  try {
-    localStorage.setItem(WALLPAPER_STORAGE_KEY, JSON.stringify(w));
-  } catch (e) {
-    console.error('Не сохранились настройки обоев:', e);
-  }
-};
+export const loadWallpaper = (): WallpaperSettings =>
+  readJson(STORAGE_KEYS.wallpaper, parseWallpaper, () => DEFAULT_WALLPAPER);
 
 export const saveCustomWallpaper = (file: Blob) => saveFile(CUSTOM_FILE_KEY, file);
 export const loadCustomWallpaper = () => loadFile(CUSTOM_FILE_KEY);

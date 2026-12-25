@@ -1,118 +1,136 @@
 @import "tailwindcss";
+@import "@fontsource-variable/onest/wght.css";
+
+/* Имена для классов: bg-card, text-muted, border-line… Значения берутся из выбранной схемы. */
+@theme inline {
+  --font-sans: 'Onest Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace;
+  --color-page: var(--bg-main);
+  --color-card: var(--bg-card);
+  --color-hover: var(--bg-card-hover);
+  --color-subtle: var(--bg-subtle);
+  --color-track: var(--bg-track);
+  --color-line: var(--border-card);
+  --color-line-strong: var(--border-strong);
+  --color-fg: var(--text-main);
+  --color-muted: var(--text-muted);
+  --color-faint: var(--text-subtle);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-on-accent: var(--accent-text);
+  --color-done: var(--done);
+  --color-danger: #dc2638;
+  --color-danger-text: var(--danger-text);
+}
 
 :root, [data-theme="dark"] {
-  --glass: 10 11 14;
+  --glass: 12 12 14;
   --glass-line: 255 255 255;
-  --bg-main: #050505;
-  --bg-nav: rgba(8, 8, 8, 0.9);
-  --bg-card: #0a0a0a;
-  --bg-card-hover: #121212;
-  --bg-subtle: #141414;
-  --border-subtle: #161616;
-  --border-card: #1f1f1f;
-  --text-main: #f0f0f0;
-  --text-muted: #888888;
-  --text-subtle: #555555;
+  --bg-main: #070708;
+  --bg-nav: rgb(7 7 8 / 0.88);
+  --bg-card: #101012;
+  --bg-card-hover: #1d1d20;
+  --bg-subtle: #18181b;
+  --bg-track: #26262a;
+  --bg-panel: #141416;
+  --border-card: #232327;
+  --border-strong: #3a3a40;
+  --text-main: #f3f3f4;
+  --text-muted: #a6a6ad;
+  --text-subtle: #85858d;
   --accent: #ffffff;
-  --accent-hover: #e0e0e0;
-  --accent-text: #000000;
-  --heat-0: #141414;
-  --heat-1: #0e4429;
-  --heat-2: #006d32;
-  --heat-3: #26a641;
-  --heat-4: #39d353;
+  --accent-hover: #e2e2e4;
+  --accent-text: #0a0a0b;
+  --done: #16a34a;
+  --danger-text: #ff7b87;
 }
 
 [data-theme="light"] {
   --glass: 255 255 255;
   --glass-line: 0 0 0;
-  --bg-main: #f8f9fa;
-  --bg-nav: rgba(255, 255, 255, 0.92);
+  --bg-main: #f4f5f7;
+  --bg-nav: rgb(244 245 247 / 0.9);
   --bg-card: #ffffff;
-  --bg-card-hover: #f1f3f5;
-  --bg-subtle: #f1f3f5;
-  --border-subtle: #e5e7eb;
-  --border-card: #e5e7eb;
+  --bg-card-hover: #e7e9ed;
+  --bg-subtle: #f0f1f4;
+  --bg-track: #e3e5ea;
+  --bg-panel: #ffffff;
+  --border-card: #e1e4e9;
+  --border-strong: #c3c8d1;
   --text-main: #111827;
   --text-muted: #4b5563;
-  --text-subtle: #9ca3af;
+  --text-subtle: #687080;
   --accent: #111827;
-  --accent-hover: #1f2937;
+  --accent-hover: #2b3546;
   --accent-text: #ffffff;
-  --heat-0: #ebedf0;
-  --heat-1: #9be9a8;
-  --heat-2: #40c463;
-  --heat-3: #30a14e;
-  --heat-4: #216e39;
+  --done: #15803d;
+  --danger-text: #c01c2e;
 }
 
 [data-theme="rose"] {
   --glass: 255 247 249;
   --glass-line: 80 20 40;
   --bg-main: #fcf4f5;
-  --bg-nav: rgba(252, 244, 245, 0.94);
+  --bg-nav: rgb(252 244 245 / 0.92);
   --bg-card: #ffffff;
-  --bg-card-hover: #fff1f4;
-  --bg-subtle: #fce7ec;
-  --border-subtle: #f7ced6;
-  --border-card: #f2b8c3;
+  --bg-card-hover: #fbe3e9;
+  --bg-subtle: #fdeef1;
+  --bg-track: #f8dde3;
+  --bg-panel: #ffffff;
+  --border-card: #f4d2d9;
+  --border-strong: #e3a5b2;
   --text-main: #3b1622;
-  --text-muted: #834354;
-  --text-subtle: #b57182;
-  --accent: #d9466f;
-  --accent-hover: #be123c;
+  --text-muted: #7a3e4e;
+  --text-subtle: #9a5768;
+  --accent: #c93a62;
+  --accent-hover: #ad2a50;
   --accent-text: #ffffff;
-  --heat-0: #fce2e8;
-  --heat-1: #f9a3b6;
-  --heat-2: #f46387;
-  --heat-3: #e12d5d;
-  --heat-4: #be123c;
+  --done: #15803d;
+  --danger-text: #b3172c;
 }
 
 [data-theme="navy"] {
   --glass: 6 16 32;
   --glass-line: 180 210 255;
   --bg-main: #060e1a;
-  --bg-nav: rgba(8, 18, 32, 0.94);
-  --bg-card: #0c182c;
-  --bg-card-hover: #12223c;
-  --bg-subtle: #13243d;
-  --border-subtle: #182e4e;
-  --border-card: #203c64;
+  --bg-nav: rgb(6 14 26 / 0.9);
+  --bg-card: #0b172a;
+  --bg-card-hover: #172b49;
+  --bg-subtle: #11213a;
+  --bg-track: #1b3152;
+  --bg-panel: #0d1b31;
+  --border-card: #1a2f4e;
+  --border-strong: #2f4d78;
   --text-main: #eff6ff;
-  --text-muted: #93a9c7;
-  --text-subtle: #577093;
+  --text-muted: #a3b7d3;
+  --text-subtle: #7f97b8;
   --accent: #38bdf8;
   --accent-hover: #7dd3fc;
   --accent-text: #04101e;
-  --heat-0: #10213a;
-  --heat-1: #1e3a5f;
-  --heat-2: #1d5f9e;
-  --heat-3: #2589df;
-  --heat-4: #38bdf8;
+  --done: #16a34a;
+  --danger-text: #ff8791;
 }
 
 [data-theme="beige"] {
   --glass: 253 249 242;
   --glass-line: 70 50 30;
   --bg-main: #fbf7f0;
-  --bg-nav: rgba(251, 247, 240, 0.94);
+  --bg-nav: rgb(251 247 240 / 0.92);
   --bg-card: #ffffff;
-  --bg-card-hover: #f7f1e6;
-  --bg-subtle: #f3ebd9;
-  --border-subtle: #ebdcc9;
-  --border-card: #dfccb3;
+  --bg-card-hover: #f0e6d5;
+  --bg-subtle: #f7f1e6;
+  --bg-track: #ecdfca;
+  --bg-panel: #fffdf9;
+  --border-card: #e8dac5;
+  --border-strong: #cdb797;
   --text-main: #2e2319;
-  --text-muted: #6f5948;
-  --text-subtle: #9f8672;
-  --accent: #8c6338;
-  --accent-hover: #724f2b;
+  --text-muted: #6a5545;
+  --text-subtle: #846b57;
+  --accent: #80582f;
+  --accent-hover: #6a4725;
   --accent-text: #ffffff;
-  --heat-0: #eee3d2;
-  --heat-1: #dfcca9;
-  --heat-2: #bca076;
-  --heat-3: #96744a;
-  --heat-4: #6d4d29;
+  --done: #15803d;
+  --danger-text: #b3261e;
 }
 
 /* Обои: фон на весь экран, блоки полупрозрачные с размытием (вкладка «Тема») */
@@ -120,58 +138,160 @@
   --bg-main: transparent;
   --bg-nav: rgb(var(--glass) / calc(var(--glass-a) * 0.85));
   --bg-card: rgb(var(--glass) / var(--glass-a));
-  --bg-card-hover: rgb(var(--glass) / min(calc(var(--glass-a) + 0.12), 0.95));
-  --bg-subtle: rgb(var(--glass-line) / 0.07);
-  --border-subtle: rgb(var(--glass-line) / 0.08);
-  --border-card: rgb(var(--glass-line) / 0.12);
-  --heat-0: rgb(var(--glass-line) / 0.08);
+  --bg-card-hover: rgb(var(--glass-line) / 0.16);
+  --bg-subtle: rgb(var(--glass-line) / 0.08);
+  --bg-track: rgb(var(--glass-line) / 0.14);
+  /* Окна плотнее карточек: в них читают и печатают */
+  --bg-panel: rgb(var(--glass) / max(var(--glass-a), 0.86));
+  --border-card: rgb(var(--glass-line) / 0.13);
+  --border-strong: rgb(var(--glass-line) / 0.3);
 }
 
 /* На светлых местах обоев серый текст тёмных схем терялся: делаем его светлее */
 [data-wallpaper][data-theme="dark"] {
-  --text-muted: #c2c2c2;
-  --text-subtle: #9a9a9a;
+  --text-muted: #cacace;
+  --text-subtle: #adadb4;
 }
-
 [data-wallpaper][data-theme="navy"] {
-  --text-muted: #bccbe0;
-  --text-subtle: #8aa0bf;
+  --text-muted: #c3d1e5;
+  --text-subtle: #a0b4d0;
 }
 
-/* Текст прямо на обоях (вне блоков) читается лучше с лёгкой тенью */
-[data-wallpaper] main {
-  text-shadow: 0 1px 4px rgb(var(--glass) / 0.85);
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    /* Системная шкала телефона не должна ломать сетку */
+    text-size-adjust: 100%;
+  }
+  body {
+    background-color: var(--bg-main);
+    color: var(--text-main);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    overflow-wrap: break-word;
+  }
+  [data-wallpaper] body {
+    background-color: rgb(var(--glass));
+  }
+  button, select, summary, [role="button"] {
+    cursor: pointer;
+  }
+  /* Рамка видна только при работе с клавиатуры */
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  select {
+    color-scheme: inherit;
+  }
+  select option {
+    background: var(--bg-panel);
+    color: var(--text-main);
+  }
+  [data-wallpaper] select option {
+    background: rgb(var(--glass));
+  }
+  input[type="range"] {
+    accent-color: var(--accent);
+  }
 }
 
-[data-wallpaper] body {
-  background-color: rgb(var(--glass));
+@layer components {
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-card);
+  }
+  /* Выбранная карточка: второй слой поверх фона, чтобы на обоях она оставалась плотной */
+  .card-on,
+  .card-hover:hover {
+    background-image: linear-gradient(var(--bg-card-hover) 0 0);
+  }
+  .btn-soft {
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-card);
+  }
+  .btn-soft:hover {
+    background-image: linear-gradient(var(--bg-card-hover) 0 0);
+  }
+  [data-wallpaper] .btn-soft {
+    background-color: rgb(var(--glass) / max(var(--glass-a), 0.5));
+  }
+  .panel {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-card);
+    color: var(--text-main);
+    box-shadow: 0 24px 64px -16px rgb(0 0 0 / 0.5);
+  }
+  .overlay {
+    background: rgb(0 0 0 / 0.6);
+    animation: fade 0.15s ease-out;
+  }
+  .pop {
+    animation: pop 0.15s ease-out;
+  }
+  .sheet {
+    animation: sheet 0.2s ease-out;
+  }
+  [data-wallpaper] :is(.card, .panel, .nav-bg) {
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+    backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  }
+  /* Текст прямо на обоях (вне блоков) читается лучше с лёгкой тенью */
+  [data-wallpaper] .on-wallpaper {
+    text-shadow: 0 1px 6px rgb(var(--glass) / 0.95), 0 0 2px rgb(var(--glass) / 0.7);
+  }
+  /* Найденный через поиск шаг на пару секунд подсвечивается */
+  .flash {
+    animation: flash 2.2s ease-out;
+  }
 }
 
-[data-wallpaper] [class*="bg-[var(--bg-card)]"],
-[data-wallpaper] [class*="bg-[var(--bg-nav)]"] {
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
-  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+/* Серый текст прямо на обоях почти сливался с ними. Вне слоёв, чтобы перебить text-muted. */
+[data-wallpaper] :is(.on-wallpaper.text-muted, .on-wallpaper .text-muted) {
+  color: color-mix(in srgb, var(--text-main) 88%, transparent);
 }
 
-body {
-  background-color: var(--bg-main);
-  color: var(--text-main);
-  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-  transition: background-color 0.2s ease, color 0.2s ease;
+/* Вырез экрана и системные полосы телефона */
+@utility pt-safe {
+  padding-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+}
+@utility pb-safe {
+  padding-bottom: calc(1rem + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
 }
 
-/* Smooth custom scrollbars */
+@keyframes fade {
+  from { opacity: 0; }
+}
+@keyframes pop {
+  from { opacity: 0; transform: scale(0.97) translateY(-4px); }
+}
+@keyframes sheet {
+  from { opacity: 0; transform: translateY(24px); }
+}
+@keyframes flash {
+  0%, 40% { background-color: color-mix(in srgb, var(--accent) 24%, transparent); }
+}
+
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--border-card);
+  background: var(--border-strong);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
   background: var(--text-subtle);
+}
+
+/* Кому движение мешает, тому показываем всё сразу */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
